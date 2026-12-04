@@ -69,4 +69,33 @@ class RobustnessTest {
             assertTrue(events.filterIsInstance<DetectorEvent.Rejected>().none { it.reason.isBail })
         }
     }
+
+    /**
+     * Two gestures with little stillness between them (stillness = time from the end of the first wrist
+     * motion to the start of the second). After a trick the detector waits for the landing (100 ms quiet)
+     * and a 250 ms cooldown, so a second gesture that starts too early may be ignored. Safety property:
+     * it is never misread as another trick and never penalised. Usability property: with ≥ 400 ms of
+     * stillness both tricks always count (measured threshold with simulated data: 340–380 ms).
+     */
+    @Test
+    fun closelySpacedGesturesAreNeverMisreadAndCountWithA400msPause() {
+        val pairs = listOf(
+            TrickId.KICKFLIP to TrickId.HEELFLIP, TrickId.HEELFLIP to TrickId.KICKFLIP,
+            TrickId.SHUVIT to TrickId.FS_SHUVIT, TrickId.OLLIE to TrickId.KICKFLIP,
+            TrickId.VARIAL_KICKFLIP to TrickId.HARDFLIP, TrickId.IMPOSSIBLE to TrickId.LASER_FLIP,
+        )
+        for ((a, b) in pairs) for (stillMs in listOf(140, 200, 260, 320, 400, 450)) for (seed in 1L..3L) {
+            val engine = SkateEngine(EngineSettings(stance = Stance.REGULAR, screenRotation = ScreenRotation.ROT_90))
+            val sim = MotionSimulator(seed * 31 + a.ordinal)
+            val first = sim.generate(a, engine.mapper, startNs = 1_000_000_000L, leadInMs = 150f, tailMs = 120f)
+            val second = sim.generate(b, engine.mapper, startNs = first.last().timestampNs + 10_000_000L,
+                leadInMs = (stillMs - 120).toFloat(), tailMs = 600f)
+            val events = (first + second).flatMap { engine.process(it, simulated = true).events }
+            val recognized = events.filterIsInstance<DetectorEvent.Recognized>().map { it.result.trick }
+            val label = "$a->$b stillness=${stillMs}ms seed=$seed: ${describe(events)}"
+            assertTrue(label, recognized == listOf(a) || recognized == listOf(a, b))
+            assertTrue(label, events.filterIsInstance<DetectorEvent.Rejected>().none { it.reason.isBail })
+            if (stillMs >= 400) assertEquals(label, listOf(a, b), recognized)
+        }
+    }
 }

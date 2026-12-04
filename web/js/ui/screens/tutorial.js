@@ -46,7 +46,7 @@ export function tutorialScreen(app) {
       h('p', { text: 'Gira el móvil en plano, como un volante pequeño, y vuelve: la tabla rota 180° bajo tus pies.' }),
       h('p', { class: 'dim', text: 'Combínalo con un flip para Varial, Hardflip, 360 Flip o Laser Flip (ver Índice de trucos).' })] },
     { title: 'Aterriza y encadena', demo: 'VARIAL_KICKFLIP', wrist: '', body: () => [
-      h('p', { text: 'Para aterrizar, vuelve a la posición neutra y quédate quieto un instante. Cuanto más limpio, mejor calidad: Sucio, Limpio, Fluido o Perfecto.' }),
+      h('p', { text: 'Para aterrizar, vuelve a la posición neutra y quédate quieto casi medio segundo antes del siguiente truco (si empiezas antes, se ignora). Cuanto más limpio, mejor calidad: Sucio, Limpio, Fluido o Perfecto.' }),
       h('p', { text: 'Encadena trucos en menos de 2,5 s para subir el multiplicador de combo. Repetir el mismo truco puntúa menos.' }),
       h('p', { class: 'dim', text: 'Las sacudidas y los movimientos involuntarios se ignoran; un truco dudoso o un aterrizaje fallido es una caída (−100).' })] },
     { title: '¡A calibrar!', demo: null, wrist: '', body: () => [

@@ -19,7 +19,7 @@ genera por código y es original. No tiene relación con *Skate It* de EA.
 | Aspecto | Estado |
 |---|---|
 | Compilación Android (`:app:assembleDebug`) | ✅ Verificada — genera `app/build/outputs/apk/debug/app-debug.apk` |
-| Tests del motor y de la app (JVM) | ✅ 34/34 pasan (ver «Resultados») |
+| Tests del motor y de la app (JVM) | ✅ 35/35 pasan (ver «Resultados») |
 | Reconocimiento de trucos | ✅ Verificado **sólo con datos de sensores simulados** (612 casos, 50–400 Hz, trucos encadenados, falsos positivos) |
 | Navegación y flujo completo de la UI | ✅ Tests de UI en la JVM con Robolectric: todos los botones de Inicio y de Selección de modo, doble toque, y partida simulada completa (inicio → truco reconocido → pausa → resultados) |
 | Reconocimiento con sensores **reales** | ⚠️ **No probado aún en un teléfono físico** (no había dispositivo ni emulador con KVM en el entorno de desarrollo). Los umbrales pueden necesitar ajuste |
@@ -38,7 +38,8 @@ genera por código y es original. No tiene relación con *Skate It* de EA.
    * girar en plano como un volante → Shuvit / Frontside Shuvit,
    * combinaciones → Varial Kickflip, Hardflip, Laser Flip, 360 Flip…,
    * levantar la punta con fuerza → Impossible; golpe corto de punta/cola → Ollie / Nollie.
-4. Encadena trucos en menos de 2,5 s para hacer combos. Definiciones completas: `docs/TRICKS.md`.
+4. Encadena trucos en menos de 2,5 s para hacer combos, dejando casi medio segundo de quietud entre uno y otro
+   (un gesto que empieza antes se ignora). Definiciones completas: `docs/TRICKS.md`.
 
 **Modo simulación** (Ajustes, o automático si no hay giroscopio): botones que generan el movimiento
 sintético de cada truco y lo pasan por **el mismo motor de reconocimiento**. Todo lo simulado se marca
@@ -155,8 +156,8 @@ Los tests de UI usan Robolectric, que descarga una vez el framework Android (~15
 
 * `./gradlew :app:assembleDebug` → **BUILD SUCCESSFUL**, `app-debug.apk` ≈ 10,8 MB.
 * `:engine:test` → `GameRulesTest` 11/11, `TrickRecognitionTest` 8/8 (612 casos de reconocimiento simulado),
-  `RobustnessTest` 2/2 (17 trucos a 50/60/100/200/400 Hz; 9 trucos encadenados en ambas posturas),
-  `LatencyTest` 1/1.
+  `RobustnessTest` 3/3 (17 trucos a 50/60/100/200/400 Hz; 9 trucos encadenados en ambas posturas; gestos muy
+  seguidos: nunca se leen como otro truco y, con ≥ 400 ms de quietud entre ellos, cuentan los dos), `LatencyTest` 1/1.
 * Latencia **algorítmica** medida por `LatencyTest` con gestos simulados a 200 Hz (51 gestos, tiempo de sensor
   desde el inicio del giro de muñeca): *pop* (salto, sonido y vibración) mediana **20 ms** (p90 54 ms);
   truco reconocido (empieza su animación) mediana **389 ms** (p90 464 ms), porque se clasifica al terminar el

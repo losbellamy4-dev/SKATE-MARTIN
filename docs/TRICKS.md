@@ -70,6 +70,7 @@ Excursión = ángulo integrado máximo (con signo) del giroscopio dentro de la v
 
 * La ventana se abre cuando la velocidad angular supera 4 rad/s (con un pre-acumulador para no perder el arranque) y se cierra al quedarse quieta 70 ms, al pasar el pico (85 % del máximo durante 60 ms sin otro eje creciendo) o a los 900 ms.
 * **Aterrizaje:** tras clasificar, se espera a que la muñeca vuelva cerca de la posición inicial y se estabilice (≥ 100 ms de calma, máximo 700 ms). La vuelta de muñeca **no** se detecta como el truco contrario (fase LANDING + enfriamiento de 250 ms).
+* **Encadenar:** entre el final de un gesto y el inicio del siguiente hace falta un momento de quietud. Con datos simulados el umbral medido está entre 340 y 380 ms; con ≥ 400 ms ambos trucos cuentan siempre. Un gesto que empieza antes se **ignora**: nunca se lee como otro truco ni penaliza (`RobustnessTest.closelySpacedGesturesAreNeverMisreadAndCountWithA400msPause`, 108 casos). Los tutoriales piden «casi medio segundo» quieto entre trucos.
 * **Calidad** (0–1): 35 % claridad (ejes no deseados pequeños) + 35 % compromiso (cuánto se supera el umbral) + 30 % "snap" (pico de velocidad), combinada con la estabilidad del aterrizaje. Etiquetas: Sucio < 0,40 ≤ Limpio < 0,70 ≤ Fluido < 0,88 ≤ **Perfecto**.
 
 ## 5. Dificultad configurable

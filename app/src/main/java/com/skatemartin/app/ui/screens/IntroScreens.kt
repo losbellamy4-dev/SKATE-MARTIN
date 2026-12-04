@@ -116,7 +116,8 @@ private val pages = listOf(
     TutorialPage(
         "Combos y puntuación",
         "Encadena trucos en menos de 2,5 s para subir el multiplicador. La variedad y la limpieza suman; repetir el mismo " +
-            "truco resta. Para un aterrizaje Perfecto, vuelve a plano y quédate quieto un instante. Un bail pierde el combo.",
+            "truco resta. Entre truco y truco vuelve a plano y quédate quieto casi medio segundo: el aterrizaje sale más " +
+            "limpio y el siguiente truco cuenta (si empiezas antes, se ignora). Un bail pierde el combo.",
         Illustration.BOARD, listOf(TrickId.KICKFLIP, TrickId.SHUVIT_360, TrickId.HARDFLIP, TrickId.LASER_FLIP),
     ),
 )
