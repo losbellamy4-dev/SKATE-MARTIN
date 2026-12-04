@@ -107,5 +107,6 @@ tabla atraviese el suelo al inclinarla (pivota sobre el punto más bajo, como un
 * `tools/check-gles-shaders.mjs` — compila y enlaza los shaders GLSL ES 1.00 de `BoardRenderer` con el compilador de WebGL 1 (Chromium) y comprueba los nombres de `attribute`/`uniform`.
 * `engine/src/test/kotlin/com/skatemartin/engine/LatencyTest.kt` — latencia algorítmica (pop, reconocimiento, aterrizaje) y CPU por muestra con gestos simulados.
 * `app/src/test/java/com/skatemartin/app/ui/AppUiTest.kt` — UI y navegación en la JVM (Robolectric + Compose UI test):
-  botones de Inicio/Modos, doble toque durante transiciones y partida simulada completa; genera capturas.
+  botones de Inicio/Modos, doble toque durante transiciones, partida simulada completa y parada del monitor de
+  sensores al pasar la app a segundo plano (`ON_PAUSE`); genera capturas.
 * `web/tests/*.test.mjs` — motor web con `node --test`.

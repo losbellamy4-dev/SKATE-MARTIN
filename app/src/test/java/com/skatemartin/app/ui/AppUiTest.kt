@@ -13,10 +13,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.printToString
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.skatemartin.app.AppViewModel
 import com.skatemartin.app.MainActivity
+import com.skatemartin.app.game.GameMode
 import com.skatemartin.engine.game.AchievementCatalog
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -75,6 +77,17 @@ class AppUiTest {
     }
 
     private fun back() = rule.onNodeWithContentDescription("Volver").performClick()
+
+    /** Polls a condition while advancing Robolectric's clock (the engine thread runs as the clock moves). */
+    private fun waitFor(timeoutMs: Long = 5_000, cond: () -> Boolean): Boolean {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            if (cond()) return true
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            Thread.sleep(2)
+        }
+        return cond()
+    }
 
     @Test
     fun everyHomeButtonOpensItsScreenAndComesBack() {
@@ -179,5 +192,24 @@ class AppUiTest {
         shot("17_resultados")
         val r = vm.result.value
         assertTrue("result must exist and be marked simulated", r != null && r.simulated)
+    }
+
+    @Test
+    fun sensorTestScreenStopsTheSensorMonitorWhenTheAppGoesToBackground() {
+        goHome()
+        rule.onNodeWithText("JUGAR").performClick()
+        waitForText("ELIGE MODO")
+        rule.onNodeWithText("PRUEBA DE SENSORES").performScrollTo().performClick()
+        waitForText("Haz un truco con giros cortos de muñeca y vuelve a plano.")
+        val monitoring = { vm.game.state.value.let { it.running && it.mode == GameMode.MONITOR } }
+        assertTrue("the sensor monitor runs while the screen is shown", waitFor { monitoring() })
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED) // app covered / going to background: ON_PAUSE
+        assertTrue("ON_PAUSE must stop the monitor (and its sensors)", waitFor { !vm.game.state.value.running })
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        assertTrue("ON_RESUME must restart the monitor", waitFor { monitoring() })
+        back()
+        assertTrue("leaving the screen stops the monitor", waitFor { !vm.game.state.value.running })
     }
 }

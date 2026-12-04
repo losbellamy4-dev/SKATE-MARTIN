@@ -19,9 +19,9 @@ genera por código y es original. No tiene relación con *Skate It* de EA.
 | Aspecto | Estado |
 |---|---|
 | Compilación Android (`:app:assembleDebug`) | ✅ Verificada — genera `app/build/outputs/apk/debug/app-debug.apk` |
-| Tests del motor y de la app (JVM) | ✅ 35/35 pasan (ver «Resultados») |
+| Tests del motor y de la app (JVM) | ✅ 36/36 pasan (ver «Resultados») |
 | Reconocimiento de trucos | ✅ Verificado **sólo con datos de sensores simulados** (612 casos, 50–400 Hz, trucos encadenados, falsos positivos) |
-| Navegación y flujo completo de la UI | ✅ Tests de UI en la JVM con Robolectric: todos los botones de Inicio y de Selección de modo, doble toque, y partida simulada completa (inicio → truco reconocido → pausa → resultados) |
+| Navegación y flujo completo de la UI | ✅ Tests de UI en la JVM con Robolectric: todos los botones de Inicio y de Selección de modo, doble toque, partida simulada completa (inicio → truco reconocido → pausa → resultados) y liberación de sensores al pasar a segundo plano |
 | Reconocimiento con sensores **reales** | ⚠️ **No probado aún en un teléfono físico** (no había dispositivo ni emulador con KVM en el entorno de desarrollo). Los umbrales pueden necesitar ajuste |
 | Render 3D Android (OpenGL ES 2.0) | ⚠️ Compila, su geometría tiene tests y sus shaders compilan y enlazan con un compilador GLSL ES 1.00 real (`tools/check-gles-shaders.mjs`), pero **no se ha visto en pantalla** (sin emulador/GPU en el entorno). Si GL falla en un dispositivo, la app cambia sola a una vista 2D de respaldo |
 | UI Android | ✅ Renderizada en la JVM (Robolectric) y revisada con capturas (`docs/screenshots/android/`); ⚠️ no ejecutada en un dispositivo/emulador real |
@@ -171,7 +171,7 @@ Los tests de UI usan Robolectric, que descarga una vez el framework Android (~15
   truco reconocido (empieza su animación) mediana **389 ms** (p90 464 ms), porque se clasifica al terminar el
   gesto de ida y vuelta; aterrizaje y puntos mediana **649 ms** (p90 771 ms). CPU del motor: **3,5 µs por
   muestra** en la JVM del entorno. No incluye la latencia del hardware/HAL del sensor ni la de pantalla.
-* `:app:testDebugUnitTest` → `MeshGeometryTest` 5/5, `PersistenceJsonTest` 3/3, `AppUiTest` 4/4 (Robolectric).
+* `:app:testDebugUnitTest` → `MeshGeometryTest` 5/5, `PersistenceJsonTest` 3/3, `AppUiTest` 5/5 (Robolectric).
 * `node tools/check-gles-shaders.mjs` → shaders de vértice y fragmento compilan y enlazan (WebGL 1 / GLSL ES 1.00 en
   Chromium); los 3 `attribute` y 10 `uniform` que usa `BoardRenderer` están activos. La herramienta falla si se
   introduce un error de sintaxis o un nombre mal escrito (comprobado).
@@ -179,7 +179,9 @@ Los tests de UI usan Robolectric, que descarga una vez el framework Android (~15
 * Fallos reales encontrados y corregidos gracias a estos tests: doble toque en «Volver» durante la transición que
   dejaba la pantalla vacía; `getDisplay()` que podía lanzar excepción al arrancar; botones de Inicio truncados
   («TUTO…») y acciones de Calibración fuera de pantalla en móviles de 411 dp de alto; etiquetas recortadas en
-  las tarjetas de estadísticas.
+  las tarjetas de estadísticas; y la pantalla «Prueba de sensores», que dejaba los sensores muestreando a 200 Hz
+  si se salía de la app desde ella (ahora se paran en `ON_PAUSE` y se reanudan en `ON_RESUME`; el test falla con
+  el código anterior).
 
 ## Versión web
 

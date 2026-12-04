@@ -44,6 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.skatemartin.app.AppViewModel
 import com.skatemartin.app.game.GameMode
@@ -226,9 +229,22 @@ fun SensorTestScreen(vm: AppViewModel, onBack: () -> Unit, onRecalibrate: () -> 
     val st by vm.game.state.collectAsStateWithLifecycle()
     val loadout by vm.loadout.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) {
-        vm.game.startMonitor()
-        onDispose { vm.game.stopMonitor() }
+    // Sensors run only while this screen is resumed: leaving the app (or starting to navigate away)
+    // stops them, so they never keep sampling at 200 Hz in the background.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_RESUME -> vm.game.startMonitor()
+                Lifecycle.Event.ON_PAUSE -> vm.game.stopMonitor()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(obs)
+            vm.game.stopMonitor()
+        }
     }
     var log by remember { mutableStateOf(listOf<HudMessage>()) }
     LaunchedEffect(st.message?.id) { st.message?.let { m -> log = (listOf(m) + log).take(6) } }
