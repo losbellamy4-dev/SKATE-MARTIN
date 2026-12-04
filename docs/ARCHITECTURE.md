@@ -65,7 +65,11 @@ de Android, lo que permite probarlo en la JVM y reutilizarlo; la web lo replica 
 * Muestreo pedido a 200 Hz (5000 µs) — el máximo sin permiso especial en Android 12+; se mide la
   frecuencia real (`SampleRateEstimator`) y se muestra en Calibración y Prueba de sensores.
 * El *pop* se emite al abrir la ventana (respuesta inmediata: salto, sonido y vibración) y el truco se
-  anima en cuanto se clasifica (normalmente 150–400 ms tras empezar el gesto).
+  anima en cuanto se clasifica, al terminar el gesto de ida y vuelta. Medido por `LatencyTest` con gestos
+  **simulados** a 200 Hz (tiempo de sensor desde el inicio del giro de muñeca, 51 gestos): *pop* mediana
+  20 ms (p90 54 ms), reconocimiento mediana 389 ms (p90 464 ms), aterrizaje mediana 649 ms (p90 771 ms).
+  El motor gasta ~3,5 µs de CPU por muestra (JVM del entorno de desarrollo), despreciable frente a los
+  5 ms entre muestras. Falta medir en un móvil la latencia del sensor (HAL) y de la pantalla.
 * La tabla refleja la inclinación del móvil con `slerp` exponencial (τ = 60 ms), sensibilidad
   configurable, límite de 35° y filtro paso-alto del yaw (sin magnetómetro el yaw deriva).
 * Reducción de vibraciones: el detector exige 4 rad/s para abrir ventana, ignora sacudidas
@@ -100,6 +104,7 @@ tabla atraviese el suelo al inclinarla (pivota sobre el punto más bajo, como un
 * `app/src/test/java/com/skatemartin/app/MeshGeometryTest.kt` — geometría 3D procedural.
 * `app/src/test/java/com/skatemartin/app/PersistenceJsonTest.kt` — documentos JSON de persistencia.
 * `engine/src/test/kotlin/com/skatemartin/engine/RobustnessTest.kt` — frecuencias de muestreo 50–400 Hz y trucos encadenados.
+* `engine/src/test/kotlin/com/skatemartin/engine/LatencyTest.kt` — latencia algorítmica (pop, reconocimiento, aterrizaje) y CPU por muestra con gestos simulados.
 * `app/src/test/java/com/skatemartin/app/ui/AppUiTest.kt` — UI y navegación en la JVM (Robolectric + Compose UI test):
   botones de Inicio/Modos, doble toque durante transiciones y partida simulada completa; genera capturas.
 * `web/tests/*.test.mjs` — motor web con `node --test`.

@@ -1,0 +1,7 @@
+{
+  "name": "skate-martin-web-tests",
+  "private": true,
+  "type": "module",
+  "main": "all.mjs",
+  "description": "Entry point so that `node --test web/tests/` works on Node 22 (directory argument). Loads every *.test.mjs."
+}

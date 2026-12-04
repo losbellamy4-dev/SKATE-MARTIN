@@ -19,13 +19,13 @@ genera por código y es original. No tiene relación con *Skate It* de EA.
 | Aspecto | Estado |
 |---|---|
 | Compilación Android (`:app:assembleDebug`) | ✅ Verificada — genera `app/build/outputs/apk/debug/app-debug.apk` |
-| Tests del motor y de la app (JVM) | ✅ 33/33 pasan (ver «Resultados») |
+| Tests del motor y de la app (JVM) | ✅ 34/34 pasan (ver «Resultados») |
 | Reconocimiento de trucos | ✅ Verificado **sólo con datos de sensores simulados** (612 casos, 50–400 Hz, trucos encadenados, falsos positivos) |
 | Navegación y flujo completo de la UI | ✅ Tests de UI en la JVM con Robolectric: todos los botones de Inicio y de Selección de modo, doble toque, y partida simulada completa (inicio → truco reconocido → pausa → resultados) |
 | Reconocimiento con sensores **reales** | ⚠️ **No probado aún en un teléfono físico** (no había dispositivo ni emulador con KVM en el entorno de desarrollo). Los umbrales pueden necesitar ajuste |
 | Render 3D Android (OpenGL ES 2.0) | ⚠️ Compila y su geometría tiene tests, pero **no se ha visto en pantalla** (sin emulador/GPU en el entorno). Si GL falla en un dispositivo, la app cambia sola a una vista 2D de respaldo |
 | UI Android | ✅ Renderizada en la JVM (Robolectric) y revisada con capturas (`docs/screenshots/android/`); ⚠️ no ejecutada en un dispositivo/emulador real |
-| Versión web | ver sección «Versión web» |
+| Versión web | ✅ 59 tests del motor JS (Node) y 33 comprobaciones de extremo a extremo en Chromium (modo simulación, sin errores de consola); ⚠️ sensores reales del navegador no probados en un móvil. Ver «Versión web» |
 
 ## Cómo se juega
 
@@ -87,7 +87,10 @@ Más en `docs/screenshots/android/`. Los tests regeneran todas en `app/build/scr
 ## Pendiente / limitaciones conocidas
 
 * Probar y ajustar los umbrales con **sensores reales** en varios teléfonos (prioridad 1).
-* Ver el render GL y la UI en dispositivo; medir latencia extremo a extremo real.
+* Ver el render GL y la UI en dispositivo; medir latencia extremo a extremo real (sólo está medida la
+  latencia algorítmica con datos simulados, ver «Resultados»).
+* Web: probar los sensores del navegador en iOS Safari y Chrome Android (permiso de iOS, signo del
+  acelerómetro, frecuencia real), y el rendimiento WebGL en móviles.
 * Sin sincronización en la nube (la arquitectura está preparada, el backend no existe).
 * APK sólo *debug* (sin firma de release ni Play Store).
 * S.K.A.T.E. sólo local (mismo móvil).
@@ -100,18 +103,21 @@ settings.gradle.kts, build.gradle.kts, gradle.properties, gradlew, gradle/wrappe
 engine/                       Motor Kotlin/JVM puro (sin Android) + tests
   src/main/kotlin/com/skatemartin/engine/
     core/ fusion/ calibration/ detection/ motion/ scoring/ physics/ game/ sim/ SkateEngine.kt
-  src/test/kotlin/com/skatemartin/engine/  TrickRecognitionTest.kt, GameRulesTest.kt
+  src/test/kotlin/com/skatemartin/engine/  TrickRecognitionTest, GameRulesTest, RobustnessTest, LatencyTest
 app/                          App Android (Compose, MVVM, Room, OpenGL ES)
   src/main/java/com/skatemartin/app/
     MainActivity.kt SkateApp.kt AppViewModel.kt
     sensors/ game/ data/ audio/ render/ ui/{Navigation.kt, components/, screens/, theme/}
-  src/test/java/com/skatemartin/app/      MeshGeometryTest.kt, PersistenceJsonTest.kt
-web/                          Versión HTML5 (ES modules, Three.js r170 MIT en web/vendor/three/)
+  src/test/java/com/skatemartin/app/      MeshGeometryTest, PersistenceJsonTest, ui/AppUiTest (Robolectric)
+web/                          Versión HTML5 (ES modules sin compilación, Three.js r170 MIT en web/vendor/three/)
+  index.html css/ js/{engine,platform,render,ui,game,data}/ tests/ (Node) tests/e2e/smoke.mjs (Playwright)
 docs/
   RESEARCH.md      Investigación pública (verificado / hipótesis / desconocido, con fuentes)
   ENGINE_SPEC.md   Contrato común del motor (ejes, umbrales, estados, puntuación, modos)
   TRICKS.md        Definiciones de trucos y reglas de reconocimiento
   ARCHITECTURE.md  Arquitectura, módulos, hilos, persistencia
+  WEB.md           Arquitectura y estado de la versión web
+  screenshots/android/  Capturas de la UI Android (Robolectric)
 ```
 
 ## Compilar
@@ -149,7 +155,13 @@ Los tests de UI usan Robolectric, que descarga una vez el framework Android (~15
 
 * `./gradlew :app:assembleDebug` → **BUILD SUCCESSFUL**, `app-debug.apk` ≈ 10,8 MB.
 * `:engine:test` → `GameRulesTest` 11/11, `TrickRecognitionTest` 8/8 (612 casos de reconocimiento simulado),
-  `RobustnessTest` 2/2 (17 trucos a 50/60/100/200/400 Hz; 9 trucos encadenados en ambas posturas).
+  `RobustnessTest` 2/2 (17 trucos a 50/60/100/200/400 Hz; 9 trucos encadenados en ambas posturas),
+  `LatencyTest` 1/1.
+* Latencia **algorítmica** medida por `LatencyTest` con gestos simulados a 200 Hz (51 gestos, tiempo de sensor
+  desde el inicio del giro de muñeca): *pop* (salto, sonido y vibración) mediana **20 ms** (p90 54 ms);
+  truco reconocido (empieza su animación) mediana **389 ms** (p90 464 ms), porque se clasifica al terminar el
+  gesto de ida y vuelta; aterrizaje y puntos mediana **649 ms** (p90 771 ms). CPU del motor: **3,5 µs por
+  muestra** en la JVM del entorno. No incluye la latencia del hardware/HAL del sensor ni la de pantalla.
 * `:app:testDebugUnitTest` → `MeshGeometryTest` 5/5, `PersistenceJsonTest` 3/3, `AppUiTest` 4/4 (Robolectric).
 * Tipo de prueba: **simulada / JVM** (incluida la UI con Robolectric). No hubo dispositivo físico ni emulador (sin KVM).
 * Fallos reales encontrados y corregidos gracias a estos tests: doble toque en «Volver» durante la transición que
@@ -159,7 +171,52 @@ Los tests de UI usan Robolectric, que descarga una vez el framework Android (~15
 
 ## Versión web
 
-(Se completa al integrar `web/`.)
+Misma idea y mismo motor, portado de Kotlin a JavaScript (módulos ES, sin paso de compilación ni
+dependencias en tiempo de ejecución salvo Three.js r170, incluido y verificado byte a byte contra el
+paquete oficial de npm). No hace peticiones de red: gráficos procedurales, sonidos con WebAudio y datos en
+`localStorage`. Detalles: `web/README.md` y `docs/WEB.md`.
+
+**Ejecutar en un ordenador** (entra en modo SIMULACIÓN porque no hay sensores de movimiento):
+
+```bash
+python3 -m http.server -d web 8080
+```
+
+y abrir <http://localhost:8080>. Los botones en pantalla o el teclado (K = Kickflip, H = Heelflip, S = Shuvit…)
+generan el movimiento de muñeca simulado, que pasa por el mismo motor; todo se marca **SIMULADO**.
+
+**Jugar con el móvil:** los navegadores sólo dan el giroscopio en **HTTPS** (o `localhost`). Publica la carpeta
+`web/` en cualquier hosting estático con HTTPS, o sírvela con un certificado propio (instrucciones en
+`web/README.md`). En iOS 13+ el permiso de movimiento se pide al tocar «Empezar». Sostén el móvil en
+horizontal, pantalla arriba, y haz giros cortos de muñeca; nunca lo sueltes.
+
+**Pruebas:**
+
+```bash
+node --test web/tests/
+```
+
+59/59 pasan (Node 22): ejes y rotaciones de pantalla, calibración, clasificador, los 17 trucos × 2 posturas ×
+2 rotaciones por el pipeline completo, reposo, temblor, sacudidas, trazo de vuelta, caída libre, puntuación,
+combos, S.K.A.T.E., progresión, desafíos, logros, personalización y persistencia.
+
+```bash
+node web/tests/e2e/smoke.mjs
+```
+
+Prueba de extremo a extremo en Chromium sin interfaz (necesita Playwright y Chromium), con un servidor local en
+127.0.0.1: 33/33 comprobaciones. Recorre todas las pantallas desde Inicio y desde «Elige modo», juega trucos
+simulados (botón y teclado), comprueba que una sacudida no puntúa, que la prueba anti-caída anula el truco con
+el aviso de seguridad, pausa, resultados, «Otra vez», «Salir sin guardar», S.K.A.T.E., persistencia de ajustes,
+el aviso de girar el móvil en vertical, y que no hay errores de consola. Esta prueba encontró un fallo real,
+ya corregido: «Volver» en S.K.A.T.E. abierto desde Inicio llevaba a «Elige modo».
+
+Capturas (Chromium, modo simulación): `web/screenshots/01-inicio.png`, `02-partida.png`,
+`03-aviso-seguridad.png`, `04-calibracion.png`, `05-personalizar.png`, `06-movil-vertical.png`.
+
+**No verificado:** reconocimiento con los sensores reales de un móvil (iOS Safari, Chrome Android), el flujo de
+permiso de iOS, vibración, Wake Lock, bloqueo de orientación y el rendimiento WebGL en móviles (en el entorno de
+pruebas WebGL va por software).
 
 ## Licencias
 

@@ -1,0 +1,219 @@
+// End-to-end smoke test of the web version in headless Chromium (Playwright), in SIMULATION mode
+// (headless Chromium has no motion sensors). It is NOT part of `node --test web/tests/` because it
+// needs a browser. Run from the repository root:
+//
+//   node web/tests/e2e/smoke.mjs                 # checks only
+//   node web/tests/e2e/smoke.mjs --shots out/    # also writes screenshots to out/
+//
+// It serves web/ from a local static server (127.0.0.1, no external network), walks every screen,
+// plays simulated tricks through the real engine and fails on any console/page error.
+
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const shotsArg = process.argv.indexOf('--shots');
+const SHOTS = shotsArg > 0 ? path.resolve(process.argv[shotsArg + 1]) : null;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml',
+};
+
+function serve() {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const file = path.resolve(WEB_ROOT, '.' + (urlPath.endsWith('/') ? urlPath + 'index.html' : urlPath));
+      if (!file.startsWith(WEB_ROOT + path.sep)) { res.writeHead(403).end(); return; }
+      const body = await readFile(file);
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' }).end(body);
+    } catch (_) {
+      res.writeHead(404).end();
+    }
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+function loadPlaywright() {
+  const require = createRequire(import.meta.url);
+  try { return require('playwright'); } catch (_) { return require('@playwright/test'); }
+}
+
+const results = [];
+function check(name, ok, detail = '') {
+  results.push({ name, ok: !!ok, detail });
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+}
+
+async function main() {
+  const { chromium } = loadPlaywright();
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await chromium.launch();
+  const errors = [];
+  try {
+    // ---------- Landscape desktop-sized viewport ----------
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    const settle = async () => { // the leaving screen fades out for 200 ms before it is removed
+      await page.waitForFunction(() => document.querySelectorAll('#screen-root > *').length === 1, null, { timeout: 5000 });
+      await page.waitForTimeout(250);
+    };
+    const shot = async (name) => { if (SHOTS) { await settle(); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); } };
+    const hash = () => page.evaluate(() => location.hash);
+    const h1 = () => page.locator('#screen-root > :last-child h1').first().innerText();
+    const back = async () => { await page.locator('#screen-root > :last-child [aria-label="Volver"]').first().click(); };
+    const stats = () => page.evaluate(() => JSON.parse(localStorage.getItem('skatemartin.v1.stats') || '{"data":{}}').data);
+
+    await page.goto(base);
+    await page.getByTestId('start').click();
+    await page.waitForFunction(() => location.hash === '#/tutorial', null, { timeout: 8000 });
+    check('splash → tutorial on first run', true);
+    check('no sensors in headless Chromium → SIMULATION mode', await page.evaluate(() => window.__skate.input.mode === 'sim'));
+    await shot('01-tutorial');
+    await page.getByTestId('tut-next').click();
+    await page.getByRole('button', { name: 'Saltar' }).click();
+    await page.waitForFunction(() => location.hash === '#/inicio');
+    await page.getByTestId('play').waitFor();
+    check('tutorial "Saltar" → home', true);
+    check('home shows the SIMULACIÓN status', await page.locator('.input-status .tag-sim').isVisible());
+    await shot('02-inicio');
+
+    // Every home button opens its screen, and "Volver" returns home.
+    const homeButtons = [
+      ['Desafíos', '#/desafios'], ['Entrenar', '#/entrenamiento'], ['S.K.A.T.E.', '#/skate'], ['Trucos', '#/trucos'],
+      ['Logros', '#/logros'], ['Estadísticas', '#/estadisticas'], ['Personalizar', '#/personalizar'],
+      ['Calibrar', '#/calibrar'], ['Ajustes', '#/ajustes'],
+    ];
+    for (const [label, target] of homeButtons) {
+      // .last(): "Ajustes" is also a header icon button (checked below); the grid button comes later in the DOM.
+      await page.locator('#screen-root > :last-child').getByRole('button', { name: label, exact: true }).last().click();
+      await page.waitForFunction((t) => location.hash.startsWith(t), target, { timeout: 5000 });
+      const title = await h1();
+      await shot(`03-${target.slice(2)}`);
+      await back();
+      await page.waitForFunction(() => location.hash === '#/inicio', null, { timeout: 5000 });
+      check(`home "${label}" → ${target} ("${title.replace(/\s+/g, ' ').trim()}") → back`, title.length > 0);
+    }
+
+    await page.locator('#screen-root > :last-child header [aria-label="Ajustes"]').click();
+    await page.waitForFunction(() => location.hash === '#/ajustes', null, { timeout: 5000 });
+    await back();
+    await page.waitForFunction(() => location.hash === '#/inicio', null, { timeout: 5000 });
+    check('home header gear icon → #/ajustes → back', true);
+
+    // Opened from "Elige modo", "Volver" returns to "Elige modo" (and from there to home).
+    await page.getByTestId('play').click();
+    await page.waitForFunction(() => location.hash === '#/modos');
+    await shot('03-modos');
+    for (const target of ['#/skate', '#/entrenamiento', '#/desafios']) {
+      await page.locator(`[data-mode="${target}"]`).click();
+      await page.waitForFunction((t) => location.hash.startsWith(t), target, { timeout: 5000 });
+      await back();
+      await page.waitForFunction(() => location.hash === '#/modos', null, { timeout: 5000 });
+      check(`modes card ${target} → back returns to "Elige modo"`, true);
+    }
+
+    // Free mode with simulated tricks.
+    await page.locator('[data-mode="#/jugar?modo=libre"]').click();
+    await page.getByTestId('score').waitFor();
+    const score = async () => Number((await page.getByTestId('score').innerText()).replace(/\D/g, '')) || 0;
+    check('free session starts with score 0', (await score()) === 0);
+
+    await page.locator('[data-sim="KICKFLIP"]').click();
+    await page.waitForFunction(() => /Kickflip/.test(document.querySelector('[data-testid="last-trick"]').textContent), null, { timeout: 8000 });
+    const afterKickflip = await score();
+    const lastTxt = await page.getByTestId('last-trick').innerText();
+    check('simulated Kickflip is recognized by the engine and scored', afterKickflip > 0, `score ${afterKickflip}, "${lastTxt}"`);
+    check('the recognized trick is labelled SIMULADO', /SIMULADO/.test(lastTxt));
+    await shot('04-partida-kickflip');
+
+    await page.keyboard.press('h'); // keyboard shortcut for Heelflip
+    await page.waitForFunction(() => /Heelflip/.test(document.querySelector('[data-testid="last-trick"]').textContent), null, { timeout: 8000 });
+    check('keyboard shortcut (H) triggers a simulated Heelflip', true);
+
+    const beforeShake = await score();
+    const lastBeforeShake = await page.getByTestId('last-trick').innerText();
+    await page.locator('[data-sim="SHAKE"]').click();
+    await page.waitForTimeout(3500); // shake (0.9 s) + combo window, any score change would be visible
+    const lastAfterShake = await page.getByTestId('last-trick').innerText();
+    check('shaking the phone produces no trick', lastAfterShake === lastBeforeShake || !/flip|shuv|ollie/i.test(lastAfterShake.replace(lastBeforeShake, '')),
+      `before "${lastBeforeShake}" after "${lastAfterShake}"`);
+    check('shaking does not lower the score', (await score()) >= beforeShake);
+
+    await page.locator('[data-sim="FREE_FALL"]').click();
+    const banner = page.getByText('¡No sueltes el móvil! Truco anulado').first();
+    await banner.waitFor({ timeout: 8000 });
+    check('free-fall reading voids the trick with the safety banner', true);
+    await shot('05-aviso-seguridad');
+
+    await page.locator('#screen-root > :last-child [aria-label="Pausa"]').first().click();
+    await page.getByTestId('end').click();
+    await page.waitForFunction(() => location.hash.startsWith('#/resultados'), null, { timeout: 8000 });
+    const resultsText = await page.locator('#screen-root > :last-child').innerText();
+    check('pause → "Terminar y ver resultados" → results screen', /Resultados/i.test(resultsText));
+    check('results are marked SIMULADO with the simulated-session notice', /SIMULADO/.test(resultsText) && /Sesión simulada/.test(resultsText));
+    await shot('06-resultados');
+
+    const st = await stats();
+    check('simulated session counts as a session but not as landed tricks/records',
+      st.sessions === 1 && st.simulatedSessions === 1 && st.tricksLanded === 0 && st.bestScore === 0,
+      `sessions ${st.sessions}, simulated ${st.simulatedSessions}, tricksLanded ${st.tricksLanded}, bestScore ${st.bestScore}`);
+
+    // "Otra vez" replays the same mode.
+    await page.getByTestId('again').click();
+    await page.waitForFunction(() => location.hash.startsWith('#/jugar'), null, { timeout: 5000 });
+    check('results "Otra vez" restarts the mode', true);
+    await page.locator('#screen-root > :last-child [aria-label="Pausa"]').first().click();
+    await page.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Salir' }).click();
+    await page.waitForFunction(() => !location.hash.startsWith('#/jugar'), null, { timeout: 5000 });
+    check('"Salir sin guardar" + confirm leaves the session', (await stats()).sessions === 1);
+
+    // S.K.A.T.E. duel setup and one turn.
+    await page.goto(base + '#/skate');
+    await page.getByTestId('skate-start').click();
+    await page.getByTestId('skate-ready').click();
+    check('S.K.A.T.E. duel starts', true);
+    await shot('07-skate');
+
+    // Settings persist across a reload.
+    await page.goto(base + '#/ajustes');
+    await page.waitForFunction(() => location.hash === '#/ajustes');
+    const persisted = await page.evaluate(() => {
+      window.__skate.saveSettings({ stance: 'goofy' });
+      return JSON.parse(localStorage.getItem('skatemartin.v1.settings')).data.stance;
+    });
+    check('settings are persisted in localStorage', persisted === 'goofy');
+    await ctx.close();
+
+    // ---------- Phone in portrait (touch) ----------
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    const pp = await phone.newPage();
+    pp.on('console', (m) => { if (m.type() === 'error') errors.push(`console(phone): ${m.text()}`); });
+    pp.on('pageerror', (e) => errors.push(`pageerror(phone): ${e.message}`));
+    await pp.goto(base + '#/jugar?modo=libre');
+    await pp.getByTestId('start').click();
+    await pp.waitForFunction(() => location.hash.startsWith('#/jugar'), null, { timeout: 8000 });
+    await pp.waitForTimeout(300);
+    check('phone portrait: the game asks to rotate the phone', await pp.locator('#rotate-hint').isVisible());
+    if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, '08-movil-vertical.png') });
+    await phone.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+
+  check('no console errors or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+  process.exit(failed.length ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

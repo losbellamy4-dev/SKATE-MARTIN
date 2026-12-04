@@ -99,7 +99,22 @@ forzar simulación, nombre, tutorial visto. Exportar/importar JSON y restablecer
   Personalización (cambios visibles en la tabla 3D y en el tema), Ajustes (persistencia), Desafíos
   (desafío jugado y completado), Entrenamiento (contador de aciertos), S.K.A.T.E. (partida completa
   hasta ganador) y vista móvil vertical; sin errores de consola ni de página. Capturas en
-  `web/screenshots/`.
+  `web/screenshots/`. (Recorrido manual del agente que escribió la versión web; no se guardó como script.)
+- `node web/tests/e2e/smoke.mjs` (Playwright + Chromium, servidor estático propio en 127.0.0.1): prueba
+  reproducible de extremo a extremo, 33/33 comprobaciones. Splash → Tutorial («Siguiente», «Saltar») →
+  Inicio; cada botón de Inicio (incluido el icono de Ajustes) abre su pantalla y «Volver» regresa a Inicio;
+  desde «Elige modo», S.K.A.T.E., Entrenamiento y Desafíos vuelven a «Elige modo»; partida libre con
+  Kickflip simulado (botón) y Heelflip (tecla H) reconocidos, puntuados y marcados SIMULADO; sacudida sin
+  truco ni penalización; prueba anti-caída con el aviso «¡No sueltes el móvil! Truco anulado»; pausa →
+  resultados SIMULADO con su aviso; la sesión simulada cuenta como sesión pero no como trucos ni récord;
+  «Otra vez»; «Salir sin guardar» con confirmación; inicio de un duelo S.K.A.T.E.; ajustes persistidos en
+  `localStorage`; aviso «Gira el móvil» en vertical táctil; cero errores de consola o de página.
+  Con `--shots <carpeta>` guarda capturas de cada pantalla.
+- Fallo real encontrado por esa prueba y corregido: «Volver» tenía destinos fijos, de modo que
+  S.K.A.T.E. abierto desde Inicio volvía a «Elige modo», y Entrenamiento o Desafíos abiertos desde
+  «Elige modo» volvían a Inicio. Ahora vuelven a la pantalla de origen (`App.backTarget()`).
+- Three.js vendorizado: `web/vendor/three/three.module.min.js` y su `LICENSE` son idénticos (SHA-256) a
+  los del paquete oficial `three@0.170.0` de npm.
 
 **No verificado (requiere un móvil real)**
 
