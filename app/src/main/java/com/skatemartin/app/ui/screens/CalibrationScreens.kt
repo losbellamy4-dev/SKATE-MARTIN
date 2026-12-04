@@ -251,7 +251,7 @@ fun SensorTestScreen(vm: AppViewModel, onBack: () -> Unit, onRecalibrate: () -> 
                 InfoRow("Truco", st.lastRecognized ?: "—")
                 if (f != null) {
                     InfoRow("Excursión flip / shove / pitch", "%.0f° / %.0f° / %.0f°".format(f.flip.excursionDeg, f.shove.excursionDeg, f.pitch.excursionDeg))
-                    InfoRow("Duración", "${f.durationMs} ms")
+                    InfoRow("Duración", "${f.durationMs.toInt()} ms")
                 }
                 SectionTitle("Eventos")
                 log.forEach { m -> Text("• ${m.text}", style = MaterialTheme.typography.bodySmall, color = c.text) }

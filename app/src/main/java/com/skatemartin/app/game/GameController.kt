@@ -213,12 +213,12 @@ class GameController(
             onDone(r)
             return@launch
         }
-        calibrationSession = engine.newCalibrationSession(1500, sensors.availability.gyroscope, sensors.availability.accelerometer)
+        val session = engine.newCalibrationSession(1500, sensors.availability.gyroscope, sensors.availability.accelerometer)
+        calibrationSession = session
         sensors.start(handler) { onFrame(it, false) }
-        // Safety timeout: if no frames arrive, report TOO_FEW_SAMPLES.
+        // Safety timeout: if no frames arrive, report TOO_FEW_SAMPLES (only for THIS capture).
         delay(4000)
-        val cs = calibrationSession
-        if (cs != null) finishCalibration(cs)
+        if (calibrationSession === session) finishCalibration(session)
     }
 
     /** Neutral calibration for simulation mode. */
