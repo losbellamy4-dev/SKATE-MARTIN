@@ -23,7 +23,7 @@ genera por código y es original. No tiene relación con *Skate It* de EA.
 | Reconocimiento de trucos | ✅ Verificado **sólo con datos de sensores simulados** (612 casos, 50–400 Hz, trucos encadenados, falsos positivos) |
 | Navegación y flujo completo de la UI | ✅ Tests de UI en la JVM con Robolectric: todos los botones de Inicio y de Selección de modo, doble toque, y partida simulada completa (inicio → truco reconocido → pausa → resultados) |
 | Reconocimiento con sensores **reales** | ⚠️ **No probado aún en un teléfono físico** (no había dispositivo ni emulador con KVM en el entorno de desarrollo). Los umbrales pueden necesitar ajuste |
-| Render 3D Android (OpenGL ES 2.0) | ⚠️ Compila y su geometría tiene tests, pero **no se ha visto en pantalla** (sin emulador/GPU en el entorno). Si GL falla en un dispositivo, la app cambia sola a una vista 2D de respaldo |
+| Render 3D Android (OpenGL ES 2.0) | ⚠️ Compila, su geometría tiene tests y sus shaders compilan y enlazan con un compilador GLSL ES 1.00 real (`tools/check-gles-shaders.mjs`), pero **no se ha visto en pantalla** (sin emulador/GPU en el entorno). Si GL falla en un dispositivo, la app cambia sola a una vista 2D de respaldo |
 | UI Android | ✅ Renderizada en la JVM (Robolectric) y revisada con capturas (`docs/screenshots/android/`); ⚠️ no ejecutada en un dispositivo/emulador real |
 | Versión web | ✅ 62 tests del motor JS (Node) y 34 comprobaciones de extremo a extremo en Chromium (modo simulación, sin errores de consola); ⚠️ sensores reales del navegador no probados en un móvil. Ver «Versión web» |
 
@@ -110,6 +110,7 @@ app/                          App Android (Compose, MVVM, Room, OpenGL ES)
     MainActivity.kt SkateApp.kt AppViewModel.kt
     sensors/ game/ data/ audio/ render/ ui/{Navigation.kt, components/, screens/, theme/}
   src/test/java/com/skatemartin/app/      MeshGeometryTest, PersistenceJsonTest, ui/AppUiTest (Robolectric)
+tools/check-gles-shaders.mjs  Compila y enlaza los shaders Android con un compilador GLSL ES real
 web/                          Versión HTML5 (ES modules sin compilación, Three.js r170 MIT en web/vendor/three/)
   index.html css/ js/{engine,platform,render,ui,game,data}/ tests/ (Node) tests/e2e/smoke.mjs (Playwright)
 docs/
@@ -150,6 +151,13 @@ Se necesita giroscopio para jugar con sensores; sin él la app funciona en modo 
 ```
 
 Informes: `engine/build/reports/tests/test/index.html` y `app/build/reports/tests/testDebugUnitTest/index.html`.
+
+Comprobación de los shaders OpenGL ES 2.0 de la tabla (necesita Node, Playwright y Chromium): los compila y enlaza
+con el compilador GLSL ES 1.00 de WebGL 1 y verifica que existen todos los `attribute`/`uniform` que pide el código.
+
+```bash
+node tools/check-gles-shaders.mjs
+```
 Los tests de UI usan Robolectric, que descarga una vez el framework Android (~150 MB) al ejecutarse.
 
 ## Resultados (entorno de desarrollo, 2026-12-04)
@@ -164,6 +172,9 @@ Los tests de UI usan Robolectric, que descarga una vez el framework Android (~15
   gesto de ida y vuelta; aterrizaje y puntos mediana **649 ms** (p90 771 ms). CPU del motor: **3,5 µs por
   muestra** en la JVM del entorno. No incluye la latencia del hardware/HAL del sensor ni la de pantalla.
 * `:app:testDebugUnitTest` → `MeshGeometryTest` 5/5, `PersistenceJsonTest` 3/3, `AppUiTest` 4/4 (Robolectric).
+* `node tools/check-gles-shaders.mjs` → shaders de vértice y fragmento compilan y enlazan (WebGL 1 / GLSL ES 1.00 en
+  Chromium); los 3 `attribute` y 10 `uniform` que usa `BoardRenderer` están activos. La herramienta falla si se
+  introduce un error de sintaxis o un nombre mal escrito (comprobado).
 * Tipo de prueba: **simulada / JVM** (incluida la UI con Robolectric). No hubo dispositivo físico ni emulador (sin KVM).
 * Fallos reales encontrados y corregidos gracias a estos tests: doble toque en «Volver» durante la transición que
   dejaba la pantalla vacía; `getDisplay()` que podía lanzar excepción al arrancar; botones de Inicio truncados

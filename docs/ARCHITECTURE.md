@@ -104,6 +104,7 @@ tabla atraviese el suelo al inclinarla (pivota sobre el punto más bajo, como un
 * `app/src/test/java/com/skatemartin/app/MeshGeometryTest.kt` — geometría 3D procedural.
 * `app/src/test/java/com/skatemartin/app/PersistenceJsonTest.kt` — documentos JSON de persistencia.
 * `engine/src/test/kotlin/com/skatemartin/engine/RobustnessTest.kt` — frecuencias de muestreo 50–400 Hz, trucos encadenados y gestos muy seguidos (nunca mal leídos; con ≥ 400 ms de pausa cuentan ambos).
+* `tools/check-gles-shaders.mjs` — compila y enlaza los shaders GLSL ES 1.00 de `BoardRenderer` con el compilador de WebGL 1 (Chromium) y comprueba los nombres de `attribute`/`uniform`.
 * `engine/src/test/kotlin/com/skatemartin/engine/LatencyTest.kt` — latencia algorítmica (pop, reconocimiento, aterrizaje) y CPU por muestra con gestos simulados.
 * `app/src/test/java/com/skatemartin/app/ui/AppUiTest.kt` — UI y navegación en la JVM (Robolectric + Compose UI test):
   botones de Inicio/Modos, doble toque durante transiciones y partida simulada completa; genera capturas.
