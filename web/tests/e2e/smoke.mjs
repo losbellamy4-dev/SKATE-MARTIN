@@ -4,9 +4,11 @@
 //
 //   node web/tests/e2e/smoke.mjs                 # checks only
 //   node web/tests/e2e/smoke.mjs --shots out/    # also writes screenshots to out/
+//   node web/tests/e2e/smoke.mjs --root _site --prefix /SKATE-MARTIN/
+//                                                # another folder, under a URL prefix (as on GitHub Pages)
 //
-// It serves web/ from a local static server (127.0.0.1, no external network), walks every screen,
-// plays simulated tricks through the real engine and fails on any console/page error.
+// It serves web/ (or --root) from a local static server (127.0.0.1, no external network), walks every
+// screen, plays simulated tricks through the real engine and fails on any console/page error.
 
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -14,9 +16,11 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const shotsArg = process.argv.indexOf('--shots');
-const SHOTS = shotsArg > 0 ? path.resolve(process.argv[shotsArg + 1]) : null;
+const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+const WEB_ROOT = path.resolve(arg('--root') ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'));
+const SHOTS = arg('--shots') ? path.resolve(arg('--shots')) : null;
+// URL path the site is served under: '/' by default, '/SKATE-MARTIN/' to mimic GitHub Pages.
+const PREFIX = `/${(arg('--prefix') ?? '').split('/').filter(Boolean).join('/')}/`.replace('//', '/');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -26,7 +30,9 @@ const MIME = {
 function serve() {
   const server = http.createServer(async (req, res) => {
     try {
-      const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const fullPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (!fullPath.startsWith(PREFIX)) { res.writeHead(404).end(); return; }
+      const urlPath = '/' + fullPath.slice(PREFIX.length);
       const file = path.resolve(WEB_ROOT, '.' + (urlPath.endsWith('/') ? urlPath + 'index.html' : urlPath));
       if (!file.startsWith(WEB_ROOT + path.sep)) { res.writeHead(403).end(); return; }
       const body = await readFile(file);
@@ -52,7 +58,8 @@ function check(name, ok, detail = '') {
 async function main() {
   const { chromium } = loadPlaywright();
   const server = await serve();
-  const base = `http://127.0.0.1:${server.address().port}/`;
+  const base = `http://127.0.0.1:${server.address().port}${PREFIX}`;
+  console.log(`serving ${path.relative(process.cwd(), WEB_ROOT) || '.'} at ${base}`);
   const browser = await chromium.launch();
   const errors = [];
   try {

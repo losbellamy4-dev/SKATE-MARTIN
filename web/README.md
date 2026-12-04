@@ -24,11 +24,18 @@ lo avisa y entra en **modo SIMULACIÓN** (ver abajo).
 Los navegadores solo entregan el giroscopio en **contexto seguro (HTTPS)**; `localhost` también
 cuenta, pero la IP de tu ordenador en la red local no. Opciones:
 
+- Publicarla con **GitHub Pages** (gratis en un repositorio público, con HTTPS): el repositorio trae
+  `.github/workflows/web-pages.yml`. Una sola vez, en GitHub: *Settings → Pages → Build and deployment →
+  Source: «GitHub Actions»*; después *Actions → «Publicar web (GitHub Pages)» → Run workflow*. La dirección
+  (`https://<usuario>.github.io/<repositorio>/`) sale en el resumen de la ejecución. **El sitio es público.**
+  Sólo se publica lo que necesita el juego (`index.html`, `css/`, `js/`, `vendor/`); la integración continua
+  prueba en cada *push* esa misma carpeta servida bajo `/<repositorio>/`.
 - Servir por HTTPS con un certificado propio, p. ej.
   `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj "/CN=skate"`
   y `npx http-server web -S -C cert.pem -K key.pem -p 8443`, y abrir `https://<ip-del-pc>:8443`
   en el móvil (acepta el aviso del certificado).
-- Publicar la carpeta `web/` en cualquier hosting estático con HTTPS.
+- Publicar esos mismos ficheros en cualquier otro hosting estático con HTTPS (funciona en una subcarpeta: todas
+  las rutas son relativas).
 
 En **iOS 13+** el permiso de movimiento se pide al tocar «Empezar» en la pantalla de inicio
 (es obligatorio que sea tras un toque). En Android/Chrome no hay diálogo.

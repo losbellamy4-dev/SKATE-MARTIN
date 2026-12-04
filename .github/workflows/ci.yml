@@ -1,0 +1,96 @@
+# Builds and tests everything on every push and pull request, on GitHub's servers:
+# - Android + engine: JVM tests (engine, Robolectric UI), debug APK (downloadable from the run's
+#   "Artifacts"), and replay of the sample sensor traces written by both engines (docs/traces).
+# - Web: engine tests (node --test), end-to-end test in headless Chromium of exactly the folder that
+#   web-pages.yml publishes, served under /<repository>/ like GitHub Pages, and the GLSL ES check of
+#   the Android board shaders.
+# Everything runs in SIMULATION: CI machines have no motion sensors.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android y motor (Gradle)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Tests JVM, APK debug y trazas de ejemplo
+        run: ./gradlew :engine:test :app:testDebugUnitTest :app:assembleDebug :engine:replayTraces --console=plain
+
+      - name: Guardar el APK debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: skate-martin-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Guardar los informes de tests (si algo falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informes-tests
+          path: |
+            engine/build/reports/tests/
+            app/build/reports/tests/
+          if-no-files-found: ignore
+
+  web:
+    name: Web (Node y Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Tests del motor web
+        run: node --test web/tests/
+
+      - name: Instalar Playwright y Chromium
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Montar la web como en GitHub Pages
+        # Same file list as web-pages.yml: only what the game needs (no tests, no screenshots).
+        run: |
+          mkdir _site
+          cp -r web/index.html web/css web/js web/vendor _site/
+
+      - name: Prueba de extremo a extremo (Chromium sin interfaz)
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: node web/tests/e2e/smoke.mjs --root _site --prefix "/$REPO_NAME/" --shots capturas-e2e
+
+      - name: Comprobar los shaders GLSL ES de la app Android
+        run: node tools/check-gles-shaders.mjs
+
+      - name: Guardar las capturas de la prueba
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-e2e
+          path: capturas-e2e/
+          if-no-files-found: ignore

@@ -112,6 +112,7 @@ Más en `docs/screenshots/android/`. Los tests regeneran todas en `app/build/scr
 
 ```
 settings.gradle.kts, build.gradle.kts, gradle.properties, gradlew, gradle/wrapper/
+.github/workflows/            ci.yml (tests y APK en cada push), web-pages.yml (publicar la web, manual)
 engine/                       Motor Kotlin/JVM puro (sin Android) + tests
   src/main/kotlin/com/skatemartin/engine/
     core/ fusion/ calibration/ detection/ motion/ scoring/ physics/ game/ sim/ trace/ SkateEngine.kt
@@ -183,6 +184,12 @@ node tools/check-gles-shaders.mjs
 ```
 Los tests de UI usan Robolectric, que descarga una vez el framework Android (~150 MB) al ejecutarse.
 
+**Integración continua (GitHub Actions, `.github/workflows/ci.yml`):** en cada *push* y *pull request*, los
+servidores de GitHub ejecutan los tests JVM, compilan el APK *debug* (descargable en «Artifacts» de cada
+ejecución durante 90 días), reproducen las trazas de ejemplo, pasan `node --test web/tests/`, la prueba de
+extremo a extremo en Chromium sobre exactamente la carpeta que publica GitHub Pages (servida bajo
+`/<repositorio>/`) y la comprobación de shaders. Todo en SIMULACIÓN: esas máquinas no tienen sensores.
+
 ## Resultados (entorno de desarrollo, 2026-12-04)
 
 * `./gradlew :engine:test :app:testDebugUnitTest :app:assembleDebug --rerun-tasks` → **BUILD SUCCESSFUL**
@@ -230,9 +237,12 @@ python3 -m http.server -d web 8080
 y abrir <http://localhost:8080>. Los botones en pantalla o el teclado (K = Kickflip, H = Heelflip, S = Shuvit…)
 generan el movimiento de muñeca simulado, que pasa por el mismo motor; todo se marca **SIMULADO**.
 
-**Jugar con el móvil:** los navegadores sólo dan el giroscopio en **HTTPS** (o `localhost`). Publica la carpeta
-`web/` en cualquier hosting estático con HTTPS, o sírvela con un certificado propio (instrucciones en
-`web/README.md`). En iOS 13+ el permiso de movimiento se pide al tocar «Empezar». Sostén el móvil en
+**Jugar con el móvil:** los navegadores sólo dan el giroscopio en **HTTPS** (o `localhost`). La forma más
+sencilla es GitHub Pages con el flujo incluido `.github/workflows/web-pages.yml`: una vez, *Settings → Pages →
+Source: «GitHub Actions»*, y luego *Actions → «Publicar web (GitHub Pages)» → Run workflow* (el sitio es
+público; sólo se ejecuta cuando lo lanzas). También sirve cualquier hosting estático con HTTPS o un certificado
+propio (instrucciones en `web/README.md`). Es la única forma de jugar en un **iPhone**, porque el APK es sólo
+para Android. En iOS 13+ el permiso de movimiento se pide al tocar «Empezar». Sostén el móvil en
 horizontal, pantalla arriba, y haz giros cortos de muñeca; nunca lo sueltes.
 
 **Pruebas:**
