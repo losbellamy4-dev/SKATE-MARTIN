@@ -12,7 +12,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const shotsArg = process.argv.indexOf('--shots');
@@ -57,7 +57,7 @@ async function main() {
   const errors = [];
   try {
     // ---------- Landscape desktop-sized viewport ----------
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
     const page = await ctx.newPage();
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -208,6 +208,49 @@ async function main() {
       return JSON.parse(localStorage.getItem('skatemartin.v1.settings')).data.stance;
     });
     check('settings are persisted in localStorage', persisted === 'goofy');
+
+    // Calibration (simulated) + sensor-trace recording: the CSV is downloaded and replays exactly.
+    const { parseTrace, replayTrace } = await import(pathToFileURL(path.join(WEB_ROOT, 'js', 'engine', 'trace.js')).href);
+    await page.goto(base + '#/calibrar');
+    await page.getByTestId('calib-start').click();
+    await page.getByTestId('rec-toggle').waitFor({ timeout: 8000 });
+    check('calibration (simulated) reaches the test step with the trace recorder', true);
+    await page.getByTestId('rec-label').selectOption('OLLIE');
+    await page.getByTestId('rec-toggle').click();
+    await page.getByTestId('rec-badge').waitFor({ state: 'visible', timeout: 3000 });
+    // The counter updates every 200 ms, so it is not announced to screen readers while recording.
+    check('recording shows the GRABANDO badge, locks the label and silences the live counter',
+      (await page.getByTestId('rec-label').isDisabled()) && (await page.getByTestId('rec-status').getAttribute('aria-live')) === 'off');
+    await page.locator('[data-sim="OLLIE"]').click();
+    await page.waitForFunction(() => /Detectado: Ollie/.test(document.querySelector('[data-testid="calib-detected"]').textContent), null, { timeout: 8000 });
+    await page.waitForTimeout(1200); // landing + a still tail in the recording
+    await page.waitForFunction(() => /1 truco/.test(document.querySelector('[data-testid="rec-status"]').textContent), null, { timeout: 3000 });
+    await shot('09-calibracion-grabando');
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.getByTestId('rec-toggle').click()]);
+    const csv = await readFile(await download.path(), 'utf8');
+    const trace = parseTrace(csv);
+    const replay = replayTrace(trace);
+    check('"Parar y descargar" downloads skate-traza-…-ollie.csv (web, SIMULADA, label OLLIE)',
+      /^skate-traza-\d{8}-\d{6}-ollie\.csv$/.test(download.suggestedFilename()) && trace.header.source === 'web' && trace.header.simulated && trace.header.label === 'OLLIE',
+      download.suggestedFilename());
+    check('the trace stores only a coarse browser description', trace.header.device === 'Linux/ChromeOS · Chrome (web)', trace.header.device);
+    check('the downloaded trace replays exactly in the engine (Ollie, same decisions)',
+      replay.matchesRecording === true && replay.recognized.length === 1 && replay.recognized[0] === 'OLLIE' && trace.frames.length > 100,
+      `${trace.frames.length} frames, recognized ${replay.recognized.join(',')}, match ${replay.matchesRecording}`);
+    const summary = await page.getByTestId('rec-summary').innerText();
+    check('after stopping, the summary and "Descargar CSV" are shown (status announced again)',
+      /muestras · .* s · \d+ Hz · 1 truco · SIMULADA/.test(summary) && !(await page.getByTestId('rec-badge').isVisible())
+        && (await page.getByTestId('rec-status').getAttribute('aria-live')) === 'polite', summary);
+    await shot('10-calibracion-traza');
+    const [again] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.getByTestId('rec-download').click()]);
+    check('"Descargar CSV" downloads the same trace again', (await readFile(await again.path(), 'utf8')) === csv);
+    // Leaving the screen while recording saves the recording too (as the Android app does).
+    await page.getByTestId('rec-toggle').click();
+    await page.waitForTimeout(400);
+    const [onLeave] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.getByTestId('calib-continue').click()]);
+    const leaveTrace = parseTrace(await readFile(await onLeave.path(), 'utf8'));
+    check('leaving the test step while recording downloads that recording', /-ollie\.csv$/.test(onLeave.suggestedFilename()) && leaveTrace.frames.length > 10 && replayTrace(leaveTrace).matchesRecording === true,
+      `${onLeave.suggestedFilename()}, ${leaveTrace.frames.length} frames`);
     await ctx.close();
 
     // ---------- Phone in portrait (touch) ----------

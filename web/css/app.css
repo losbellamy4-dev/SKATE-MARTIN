@@ -237,6 +237,16 @@ kbd { font-family: var(--font-mono); font-size: .72rem; background: rgba(255,255
 .calib { display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-aspect-ratio: 1/1) and (min-width: 640px) { .calib { grid-template-columns: 1.1fr 1fr; } }
 .calib .stage { min-height: 240px; }
+/* Sensor-trace recorder (calibration test step) */
+.rec-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rec-badge { position: absolute; top: 12px; left: 14px; z-index: 2; padding: .2em .6em; background: var(--alert); color: #fff;
+  font-family: var(--font-display); font-stretch: condensed; font-weight: 800; letter-spacing: .1em; font-size: .85rem; animation: blink 1.4s steps(2) infinite; }
+.rec-badge[hidden] { display: none; }
+.rec-on { color: var(--alert); font-weight: 700; }
+.btn.btn-rec { background: var(--alert); color: #fff; box-shadow: none; }
+select { appearance: auto; background: var(--bg2); color: var(--text); border: 0; border-bottom: 2px solid var(--line); padding: 10px 12px; font: inherit; min-height: 46px; max-width: 100%; }
+select:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
+select:disabled { opacity: .55; }
 .ring { width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; margin: 12px auto;
   background: conic-gradient(var(--accent) calc(var(--p, 0) * 1turn), var(--bg2) 0); position: relative; }
 .ring::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: var(--card); }

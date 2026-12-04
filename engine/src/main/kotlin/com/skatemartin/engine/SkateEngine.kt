@@ -82,6 +82,26 @@ class SkateEngine(settings: EngineSettings = EngineSettings()) {
         sampleRate.reset()
     }
 
+    /**
+     * Starts a sensor-trace recording (com.skatemartin.engine.trace) from a state that
+     * [restoreTraceStart] rebuilds exactly on another engine: detector, interpreter and rate estimator
+     * are reset and the orientation filter keeps its current orientation with a fresh time base.
+     * Returns that orientation (null if the filter was never initialised), to store in the trace.
+     */
+    fun beginTrace(): Quat? {
+        reset()
+        val start = if (filter.initialized) filter.q else null
+        filter.reset(start)
+        return start
+    }
+
+    /** Rebuilds on this (fresh) engine the state captured by [beginTrace] when a trace was recorded. */
+    fun restoreTraceStart(calibration: CalibrationResult?, filterStart: Quat?) {
+        if (calibration != null) applyCalibration(calibration)
+        reset()
+        filter.reset(filterStart)
+    }
+
     fun process(frame: SensorFrame, simulated: Boolean = false): EngineOutput {
         sampleRate.add(frame.timestampNs)
         val cal = calibration

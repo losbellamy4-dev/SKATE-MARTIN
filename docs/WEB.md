@@ -41,6 +41,7 @@ App (router hash, bucle rAF, persistencia) ─ pantallas (js/ui/screens) ─ Rep
 | `sim/MotionSimulator.kt` | `simulator.js` |
 | `game/*.kt` (Progression, Challenges, Achievements, Customization, SkateGame) | `progression.js`, `challenges.js`, `achievements.js`, `customization.js`, `skate.js` |
 | `SkateEngine.kt` | `pipeline.js` |
+| `trace/SensorTrace.kt` (trazas de sensores, `docs/TRACES.md`) | `trace.js` (mismo formato CSV; `TraceRecorder`, `parseTrace`, `replayTrace`) |
 
 Mismos umbrales, ids, textos y reglas (spec `docs/ENGINE_SPEC.md`, versión con aterrizaje por
 «vuelta y asentamiento», rechazo de seguridad `FREE_FALL`, cierre de ventana sin ejes «en
@@ -77,6 +78,23 @@ ignorarse) y «prueba anti-caída» (inyecta |a|≈0 durante un kickflip → `FR
 mismo `SkateEngine` con `simulated=true` y se etiqueta **SIMULADO**. La calibración en simulación
 usa 1,6 s de reposo simulado a través del `CalibrationSession` real.
 
+## Trazas de sensores
+
+En el paso «3 · Prueba» de la calibración se puede **grabar una traza**: se elige el truco que se va a repetir
+(o «Libre»), «Grabar traza», y al pulsar «Parar y descargar» el navegador descarga
+`skate-traza-AAAAMMDD-HHMMSS-<truco>.csv`, en el mismo formato que la app Android. «Descargar CSV» vuelve a
+descargarla y «Compartir» usa Web Share con ficheros si el navegador lo permite.
+
+* Durante la grabación, cada muestra pasa por `TraceRecorder.process()`, que entrega al motor el tiempo ya
+  redondeado a nanosegundos (como se guarda). Así la reproducción toma exactamente las mismas decisiones.
+* La grabación se para sola a los 2 minutos o si cambia la fuente (sensores ↔ simulación): la reproducción
+  aplica la marca `simulated` de la cabecera a todas las muestras.
+* Salir del paso de prueba durante una grabación la descarga.
+* La traza sólo lleva datos de movimiento, ajustes, calibración y una descripción genérica del navegador
+  (`browserSummary()` en `js/platform/device.js`: sistema y familia del navegador, nunca el *user agent*).
+* Las trazas se reproducen en el ordenador con `./gradlew :engine:replayTraces -Ptraces=…` o en JS con
+  `replayTrace(parseTrace(texto))`. Detalles en `docs/TRACES.md`.
+
 ## Persistencia
 
 Claves `skatemartin.v1.{stats,settings,loadout,history,achievementDates}`. Ajustes: postura,
@@ -87,11 +105,13 @@ forzar simulación, nombre, tutorial visto. Exportar/importar JSON y restablecer
 
 **Verificado automáticamente**
 
-- `node --test web/tests/`: 62 tests (ejes y rotaciones de pantalla, calibración y filtro, clasificador,
+- `node --test web/tests/`: 73 tests (ejes y rotaciones de pantalla, calibración y filtro, clasificador,
   detector con los 17 trucos × 2 posturas × 2 rotaciones a través del pipeline completo, robustez a
   intensidad/semilla, reposo, temblor, sacudidas, trazo de vuelta, secuencias seguidas, `FREE_FALL`
   en vuelo y en aterrizaje, puntuación/combos/caídas, S.K.A.T.E., progresión, desafíos, logros,
-  personalización, animación, repositorio y espaciado del simulador de los botones).
+  personalización, animación, repositorio, espaciado del simulador de los botones y 11 de trazas de sensores:
+  ida y vuelta exacta, reproducción idéntica frame a frame, errores con número de línea y lectura de la traza
+  de ejemplo escrita por Kotlin).
 - Playwright (Chromium headless, sin sensores → SIMULACIÓN): se recorren Splash, Tutorial, Inicio,
   Selección de modo, Partida libre (trucos simulados por botón y teclado, combo, sacudida ignorada,
   aviso «¡No sueltes el móvil! Truco anulado», pausa), Resultados, Contrarreloj (temporizador, salir
@@ -101,15 +121,17 @@ forzar simulación, nombre, tutorial visto. Exportar/importar JSON y restablecer
   hasta ganador) y vista móvil vertical; sin errores de consola ni de página. Capturas en
   `web/screenshots/`. (Recorrido manual del agente que escribió la versión web; no se guardó como script.)
 - `node web/tests/e2e/smoke.mjs` (Playwright + Chromium, servidor estático propio en 127.0.0.1): prueba
-  reproducible de extremo a extremo, 34/34 comprobaciones (12 ejecuciones seguidas sin fallos). Splash → Tutorial («Siguiente», «Saltar») →
+  reproducible de extremo a extremo, 42/42 comprobaciones. Splash → Tutorial («Siguiente», «Saltar») →
   Inicio; cada botón de Inicio (incluido el icono de Ajustes) abre su pantalla y «Volver» regresa a Inicio;
   desde «Elige modo», S.K.A.T.E., Entrenamiento y Desafíos vuelven a «Elige modo»; partida libre con
   Kickflip simulado (botón) y Heelflip (tecla H) reconocidos, puntuados y marcados SIMULADO; sacudida sin
   truco ni penalización; prueba anti-caída con el aviso «¡No sueltes el móvil! Truco anulado»; pausa →
   resultados SIMULADO con su aviso; la sesión simulada cuenta como sesión pero no como trucos ni récord;
   «Otra vez»; «Salir sin guardar» con confirmación; inicio de un duelo S.K.A.T.E.; ajustes persistidos en
-  `localStorage`; aviso «Gira el móvil» en vertical táctil; motivo correcto del modo simulación dentro de
-  un iframe; cero errores de consola o de página.
+  `localStorage`. Calibración simulada con grabación de traza: «Parar y descargar» descarga el CSV, que se
+  reproduce exactamente (Ollie, mismas decisiones) y sólo describe el navegador de forma genérica; «Descargar
+  CSV» lo repite, y salir de la pantalla grabando también descarga. Aviso «Gira el móvil» en vertical táctil;
+  motivo correcto del modo simulación dentro de un iframe; cero errores de consola o de página.
   Con `--shots <carpeta>` guarda capturas de cada pantalla.
 - Fallo real encontrado por esa prueba y corregido: «Volver» tenía destinos fijos, de modo que
   S.K.A.T.E. abierto desde Inicio volvía a «Elige modo», y Entrenamiento o Desafíos abiertos desde
@@ -125,6 +147,9 @@ forzar simulación, nombre, tutorial visto. Exportar/importar JSON y restablecer
     gesto en curso, partiéndolo. Ahora sólo salta tiempo en reposo.
   - Dentro de un iframe (vista integrada) el navegador bloquea los sensores y la app decía «Permiso
     denegado» o «Este navegador no ofrece sensores»; ahora explica que la vista integrada los bloquea.
+- Fallo real encontrado al añadir la grabación: «Repetir calibración» desde el paso de prueba dejaba registrado
+  el consumidor de muestras anterior, de modo que tras recalibrar cada muestra se procesaba dos veces. Ahora
+  `capture()` lo libera antes de empezar.
 - Three.js vendorizado: `web/vendor/three/three.module.min.js` y su `LICENSE` son idénticos (SHA-256) a
   los del paquete oficial `three@0.170.0` de npm.
 

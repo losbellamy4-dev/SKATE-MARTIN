@@ -48,3 +48,16 @@ export async function exitFullscreen() {
   try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (_) { /* ignore */ }
   try { if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen(); } catch (_) { /* ignore */ }
 }
+
+/**
+ * Coarse "system · browser" text stored in sensor traces (docs/TRACES.md). Never the full user agent:
+ * no model, version or anything that could identify a person.
+ */
+export function browserSummary(ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '', touchPoints = (typeof navigator !== 'undefined' && navigator.maxTouchPoints) || 0) {
+  const os = /Android/i.test(ua) ? 'Android'
+    : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && touchPoints > 1) ? 'iOS/iPadOS'
+      : /Mac OS X|Macintosh/i.test(ua) ? 'macOS' : /Windows/i.test(ua) ? 'Windows' : /Linux|CrOS/i.test(ua) ? 'Linux/ChromeOS' : 'otro sistema';
+  const browser = /Edg(e|A|iOS)?\//.test(ua) ? 'Edge' : /SamsungBrowser\//.test(ua) ? 'Samsung Internet'
+    : /Firefox\/|FxiOS\//.test(ua) ? 'Firefox' : /Chrome\/|CriOS\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'otro navegador';
+  return `${os} · ${browser} (web)`;
+}

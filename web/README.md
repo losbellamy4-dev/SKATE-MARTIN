@@ -37,6 +37,19 @@ Si se abre por HTTP, la app muestra el aviso de HTTPS y cae a SIMULACIÓN.
 Flujo recomendado: Tutorial → Calibración (1,5 s quieto en tu posición cómoda, con pantalla de
 prueba: la tabla imita el móvil, barras por eje y primitivas detectadas) → Libre / Entrenamiento.
 
+## Grabar trazas de sensores (para ajustar el reconocimiento)
+
+En el paso «3 · Prueba» de la calibración, **Grabación de trazas**:
+
+1. Elige el truco que vas a repetir.
+2. Pulsa «Grabar traza» y hazlo varias veces, sujetando siempre el móvil.
+3. Pulsa «Parar y descargar».
+
+Se descarga un CSV con las muestras crudas de los sensores y las decisiones del motor. Es el mismo formato que la
+app Android, y se reproduce en un ordenador con `./gradlew :engine:replayTraces -Ptraces=fichero.csv`.
+«Compartir» aparece si el navegador puede compartir ficheros. Sólo guarda datos de movimiento, los ajustes y el
+tipo de navegador. Más en [`docs/TRACES.md`](../docs/TRACES.md).
+
 ## Modo SIMULACIÓN (sin sensores)
 
 Botones en pantalla y atajos de teclado generan, en tiempo real, el movimiento de muñeca de cada
@@ -63,7 +76,7 @@ En Ajustes se puede **forzar** la simulación aunque haya sensores.
 ## Tests
 
 ```bash
-node --test web/tests/          # Node 18+ (62 tests del motor, puntuación, reglas, persistencia y simulador)
+node --test web/tests/          # Node 18+ (73 tests del motor, puntuación, reglas, persistencia, simulador y trazas)
 ```
 
 `web/tests/package.json` apunta a `all.mjs`, que importa todos los `*.test.mjs`
@@ -73,7 +86,7 @@ Prueba de extremo a extremo en un navegador (necesita Playwright y Chromium inst
 servidor estático en 127.0.0.1 y juega en modo SIMULACIÓN):
 
 ```bash
-node web/tests/e2e/smoke.mjs                  # 34 comprobaciones; falla si hay errores de consola
+node web/tests/e2e/smoke.mjs                  # 42 comprobaciones; falla si hay errores de consola
 node web/tests/e2e/smoke.mjs --shots capturas # además guarda capturas de cada pantalla
 ```
 

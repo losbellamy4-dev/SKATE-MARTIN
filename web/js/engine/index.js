@@ -19,3 +19,7 @@ export { CHALLENGES, challengeById, ChallengeTracker } from './challenges.js';
 export { ACHIEVEMENTS, achievementById, newlyUnlocked, isMet } from './achievements.js';
 export * from './customization.js';
 export { createRng } from './rng.js';
+export {
+  TRACE_MAGIC, TRACE_COLUMNS, MAX_RECORDING_MS, MAX_RECORDING_FRAMES, TRACE_EVENT, TraceFormatError, TraceRecorder,
+  quantizeMs, traceEvent, eventKey, traceHeader, writeTrace, parseTrace, replayTrace, replayReport, traceDurationMs, traceRateHz,
+} from './trace.js';

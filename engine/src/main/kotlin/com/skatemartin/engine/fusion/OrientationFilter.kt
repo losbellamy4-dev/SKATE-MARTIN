@@ -16,7 +16,8 @@ import kotlin.math.abs
 class OrientationFilter(var kp: Float = 1.0f, var gravityTolerance: Float = 0.15f) {
     var q: Quat = Quat.IDENTITY
         private set
-    private var initialized = false
+    var initialized = false
+        private set
     private var lastNs = -1L
 
     fun reset(initial: Quat? = null) {

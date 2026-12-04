@@ -47,6 +47,7 @@ de Android, lo que permite probarlo en la JVM y reutilizarlo; la web lo replica 
 | Settings | `app/.../data/Repositories.kt` (`SettingsRepository`), `ConfigScreens.kt` | `web/js/data/repository.js` |
 | UI | `app/.../ui/` (Compose + Material 3, `Navigation.kt`, `screens/`, `components/`, `theme/`) | `web/index.html`, `web/css/app.css`, `web/js/ui/` |
 | Rendering3D | `app/.../render/` (`BoardRenderer.kt`, `MeshBuilder.kt`, `TextureFactory.kt`, `BoardView.kt`) | `web/js/render/board3d.js` (Three.js r170, MIT), `textures.js` |
+| Trazas de sensores (grabar y reproducir, `docs/TRACES.md`) | `engine/.../trace/` (`SensorTrace.kt`: formato CSV, lector, escritor, `TraceReplay`; `TraceReplayCli.kt`: `./gradlew :engine:replayTraces`), `app/.../data/TraceStore.kt` (fichero + `FileProvider`), grabadora en `GameController` | `web/js/engine/trace.js` (`TraceRecorder`, `parseTrace`, `replayTrace`), paso «3 · Prueba» de `web/js/ui/screens/calibration.js` |
 
 (`engine/...` = `engine/src/main/kotlin/com/skatemartin/engine`, `app/...` = `app/src/main/java/com/skatemartin/app`.)
 
@@ -74,6 +75,17 @@ de Android, lo que permite probarlo en la JVM y reutilizarlo; la web lo replica 
   configurable, límite de 35° y filtro paso-alto del yaw (sin magnetómetro el yaw deriva).
 * Reducción de vibraciones: el detector exige 4 rad/s para abrir ventana, ignora sacudidas
   (inversiones de signo) y el intérprete mide el nivel de temblor (RMS de alta frecuencia).
+
+## Trazas de sensores
+
+Para ajustar los umbrales con sensores reales, la Prueba de sensores (Android) y el paso de prueba de la calibración
+(web) graban **trazas**: las muestras que procesa el motor y sus decisiones, en un CSV común a las dos versiones
+(`docs/TRACES.md`). `SkateEngine.beginTrace()` (Kotlin y JS) fija un estado inicial que `restoreTraceStart()`
+reconstruye en otro motor, de modo que reproducir una traza en el ordenador da **las mismas decisiones** que en el
+móvil (comprobado frame a frame en las pruebas). En Android la grabación corre en el hilo *skate-engine*, se guarda
+en `Dispatchers.IO` en el almacenamiento propio de la app y se comparte con un `FileProvider`, sin permisos
+nuevos. En la web se descarga como fichero y se comparte con Web Share si el navegador puede. La grabadora web da
+al motor los tiempos ya redondeados a nanosegundos, igual que se guardan.
 
 ## Persistencia y sincronización futura
 
@@ -109,4 +121,8 @@ tabla atraviese el suelo al inclinarla (pivota sobre el punto más bajo, como un
 * `app/src/test/java/com/skatemartin/app/ui/AppUiTest.kt` — UI y navegación en la JVM (Robolectric + Compose UI test):
   botones de Inicio/Modos, doble toque durante transiciones, partida simulada completa y parada del monitor de
   sensores al pasar la app a segundo plano (`ON_PAUSE`); genera capturas.
-* `web/tests/*.test.mjs` — motor web con `node --test`.
+* `engine/src/test/kotlin/com/skatemartin/engine/TraceTest.kt` — trazas de sensores: ida y vuelta CSV exacta, reproducción
+  idéntica a la grabación (eventos y orientación frame a frame), errores con número de línea, y lectura de la traza
+  de ejemplo de la web.
+* `web/tests/*.test.mjs` — motor web con `node --test` (`trace.test.mjs`: las mismas garantías de las trazas en JS y
+  la traza de ejemplo de Kotlin).

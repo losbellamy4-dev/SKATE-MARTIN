@@ -1,6 +1,8 @@
 package com.skatemartin.app.ui
 
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.graphics.Canvas
 import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -8,18 +10,25 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.printToString
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.skatemartin.app.AppViewModel
 import com.skatemartin.app.MainActivity
 import com.skatemartin.app.game.GameMode
+import com.skatemartin.engine.detection.TrickId
 import com.skatemartin.engine.game.AchievementCatalog
+import com.skatemartin.engine.trace.TraceFormat
+import com.skatemartin.engine.trace.TraceReplay
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -209,6 +218,56 @@ class AppUiTest {
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         assertTrue("ON_RESUME must restart the monitor", waitFor { monitoring() })
+        back()
+        assertTrue("leaving the screen stops the monitor", waitFor { !vm.game.state.value.running })
+    }
+
+    @Test
+    fun sensorTestRecordsATraceThatReplaysExactlyAndSharesIt() {
+        goHome()
+        rule.onNodeWithText("JUGAR").performClick()
+        waitForText("ELIGE MODO")
+        rule.onNodeWithText("PRUEBA DE SENSORES").performScrollTo().performClick()
+        waitForText("Haz un truco con giros cortos de muñeca y vuelve a plano.")
+        assertTrue(waitFor { vm.game.state.value.let { it.running && it.mode == GameMode.MONITOR } })
+
+        rule.onNodeWithTag("rec-label-OLLIE").performClick()
+        assertTrue("label selected", waitFor { vm.game.recorder.value.label == TrickId.OLLIE })
+        rule.onNodeWithTag("rec-toggle").performClick()
+        assertTrue("recording starts", waitFor { vm.game.recorder.value.recording })
+        rule.onNodeWithTag("sim-OLLIE").performClick()
+        assertTrue("the simulated gesture plays", waitFor(10_000) { vm.game.state.value.simulating })
+        assertTrue("…and finishes", waitFor(10_000) { !vm.game.state.value.simulating })
+        shot("13b_prueba_sensores_grabando")
+        rule.onNodeWithTag("rec-toggle").performClick()
+        assertTrue("the trace is saved", waitFor(10_000) { vm.game.recorder.value.savedPath != null })
+
+        // The CSV the app wrote replays on a fresh engine with exactly the app's decisions.
+        val rec = vm.game.recorder.value
+        val file = java.io.File(rec.savedPath!!)
+        val trace = TraceFormat.parse(file.readText())
+        assertEquals("android", trace.header.source)
+        assertTrue("recorded in simulation mode: it must say so", trace.header.simulated)
+        assertEquals(TrickId.OLLIE, trace.header.label)
+        assertEquals(1, rec.tricks)
+        val report = TraceReplay.replay(trace)
+        assertEquals(listOf(TrickId.OLLIE), report.recognized)
+        assertEquals("replay must take exactly the app's decisions", true, report.matchesRecording)
+        rule.waitForIdle()
+        shot("13c_prueba_sensores_traza_guardada")
+
+        // Share sheet: ACTION_SEND of a content:// URI from our FileProvider, read permission granted.
+        rule.onNodeWithTag("rec-share").performScrollTo().performClick()
+        val chooser = shadowOf(rule.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val send = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)
+        assertNotNull(send)
+        assertEquals(Intent.ACTION_SEND, send!!.action)
+        assertEquals("text/csv", send.type)
+        assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        val uri = IntentCompat.getParcelableExtra(send, Intent.EXTRA_STREAM, Uri::class.java)
+        assertEquals("content", uri?.scheme)
+        assertEquals("com.skatemartin.app.traces", uri?.authority)
         back()
         assertTrue("leaving the screen stops the monitor", waitFor { !vm.game.state.value.running })
     }

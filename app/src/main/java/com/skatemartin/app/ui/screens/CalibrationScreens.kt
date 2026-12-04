@@ -1,5 +1,6 @@
 package com.skatemartin.app.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -63,6 +66,7 @@ import com.skatemartin.app.ui.theme.Skate
 import com.skatemartin.engine.calibration.CalibrationResult
 import com.skatemartin.engine.detection.DetectorState
 import com.skatemartin.engine.detection.TrickId
+import java.io.File
 import kotlin.math.abs
 
 private enum class CalStep { INTRO, CAPTURE, RESULT }
@@ -248,8 +252,18 @@ fun SensorTestScreen(vm: AppViewModel, onBack: () -> Unit, onRecalibrate: () -> 
     }
     var log by remember { mutableStateOf(listOf<HudMessage>()) }
     LaunchedEffect(st.message?.id) { st.message?.let { m -> log = (listOf(m) + log).take(6) } }
+    val rec by vm.game.recorder.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var shareError by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold("Prueba de sensores", onBack, actions = {
+        SkateButton(
+            if (rec.recording) "Parar y guardar" else "Grabar traza",
+            { if (rec.recording) vm.game.stopRecording() else vm.game.startRecording() },
+            modifier = Modifier.testTag("rec-toggle"), primary = rec.recording, compact = true,
+            enabled = rec.recording || (st.running && st.mode == GameMode.MONITOR),
+        )
+        Spacer(Modifier.width(8.dp))
         SkateButton("Recalibrar", onRecalibrate, primary = false, compact = true)
     }) {
         Row(Modifier.fillMaxSize()) {
@@ -258,15 +272,63 @@ fun SensorTestScreen(vm: AppViewModel, onBack: () -> Unit, onRecalibrate: () -> 
                 Column(Modifier.align(Alignment.TopStart).padding(10.dp)) {
                     TagChip(detectorLabel(st.detectorState), detectorColor(st.detectorState))
                     if (st.simulation) { Spacer(Modifier.height(4.dp)); TagChip("SIMULACIÓN", c.warn) }
+                    if (rec.recording) { Spacer(Modifier.height(4.dp)); TagChip("● GRABANDO ${rec.elapsedMs / 1000} s", c.bad) }
                 }
                 if (st.simulation && st.mode == GameMode.MONITOR) {
                     LazyRow(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(TrickId.entries) { t -> SkateButton(t.displayName, { vm.game.simulateTrick(t) }, compact = true, primary = false, enabled = !st.simulating) }
+                        items(TrickId.entries) { t ->
+                            SkateButton(
+                                t.displayName, { vm.game.simulateTrick(t) }, modifier = Modifier.testTag("sim-${t.name}"),
+                                compact = true, primary = false, enabled = !st.simulating,
+                            )
+                        }
                     }
                 }
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                SectionTitle("Grabación de trazas")
+                Text(
+                    "Guarda los datos crudos de los sensores (CSV) para medir y ajustar el reconocimiento en un " +
+                        "ordenador. Elige el truco que vas a repetir y pulsa GRABAR TRAZA.",
+                    style = MaterialTheme.typography.bodySmall, color = c.muted,
+                )
+                LazyRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        SkateButton(
+                            "Libre", { vm.game.setRecordingLabel(null) }, modifier = Modifier.testTag("rec-label-none"),
+                            primary = rec.label == null, enabled = !rec.recording, compact = true,
+                        )
+                    }
+                    items(TrickId.entries) { t ->
+                        SkateButton(
+                            t.displayName, { vm.game.setRecordingLabel(t) }, modifier = Modifier.testTag("rec-label-${t.name}"),
+                            primary = rec.label == t, enabled = !rec.recording, compact = true,
+                        )
+                    }
+                }
+                if (rec.recording) {
+                    InfoRow(
+                        "Grabando: ${rec.label?.displayName ?: "libre"}",
+                        "${rec.elapsedMs / 1000} s · ${rec.frames} muestras · ${rec.tricks} ${if (rec.tricks == 1) "truco" else "trucos"}",
+                        valueColor = c.bad,
+                    )
+                }
+                rec.savedPath?.let { path ->
+                    InfoRow("Última traza", File(path).name)
+                    rec.savedSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted) }
+                    Spacer(Modifier.height(4.dp))
+                    SkateButton(
+                        "Compartir traza",
+                        {
+                            shareError = runCatching {
+                                context.startActivity(Intent.createChooser(vm.traceShareIntent(path), "Compartir traza de sensores"))
+                            }.exceptionOrNull()?.let { "No se pudo compartir: ${it.message}" }
+                        },
+                        modifier = Modifier.testTag("rec-share"), primary = false, compact = true,
+                    )
+                }
+                (rec.error ?: shareError)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.warn) }
                 SectionTitle("Ventana del detector (°)")
                 AxisBar("Flip (eje largo)", st.liveAnglesDeg.getOrElse(0) { 0f }, 180f)
                 AxisBar("Shove (giro en plano)", st.liveAnglesDeg.getOrElse(1) { 0f }, 180f)

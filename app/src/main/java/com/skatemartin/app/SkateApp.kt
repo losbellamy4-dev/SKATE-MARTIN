@@ -7,6 +7,7 @@ import com.skatemartin.app.audio.SoundFx
 import com.skatemartin.app.data.AppDatabase
 import com.skatemartin.app.data.ProfileRepository
 import com.skatemartin.app.data.SettingsRepository
+import com.skatemartin.app.data.TraceStore
 import com.skatemartin.app.game.GameController
 import com.skatemartin.app.sensors.SensorController
 
@@ -18,7 +19,8 @@ class AppContainer(context: Context) {
     val sensors = SensorController(context)
     val haptics = Haptics(context)
     val sfx by lazy { SoundFx() }
-    val game by lazy { GameController(sensors, sfx, haptics) }
+    val traces = TraceStore(context)
+    val game by lazy { GameController(sensors, sfx, haptics).also { g -> g.traceSink = { t -> traces.save(t).absolutePath } } }
 }
 
 class SkateApp : Application() {

@@ -62,6 +62,26 @@ export class SkateEngine {
     this.sampleRate.reset();
   }
 
+  /**
+   * Starts a sensor-trace recording (trace.js) from a state that restoreTraceStart() rebuilds exactly
+   * on another engine: detector, interpreter and rate estimator are reset and the orientation filter
+   * keeps its current orientation with a fresh time base. Returns that orientation ([x,y,z,w], or
+   * null if the filter was never initialised), to store in the trace.
+   */
+  beginTrace() {
+    this.reset();
+    const start = this.filter.initialized ? [...this.filter.q] : null;
+    this.filter.reset(start);
+    return start;
+  }
+
+  /** Rebuilds on this (fresh) engine the state captured by beginTrace() when a trace was recorded. */
+  restoreTraceStart(calibration, filterStart) {
+    if (calibration) this.applyCalibration(calibration);
+    this.reset();
+    this.filter.reset(filterStart || null);
+  }
+
   process(frame, simulated = false) {
     this.sampleRate.add(frame.t);
     const cal = this.calibration;

@@ -1,6 +1,7 @@
 package com.skatemartin.app
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.skatemartin.app.data.AppSettings
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 
 /** Everything the results screen shows about the session that just ended. */
 data class ResultUi(
@@ -82,6 +84,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val useSimulation: Boolean get() = settings.value.simulation || !sensorAvailability.canPlayWithSensors
 
     fun needsCalibration(): Boolean = !useSimulation && !game.isCalibrated
+
+    /** Share-sheet intent for a sensor trace saved by the recorder (docs/TRACES.md). */
+    fun traceShareIntent(path: String): Intent = c.traces.shareIntent(File(path))
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) = c.settings.update(transform)
 

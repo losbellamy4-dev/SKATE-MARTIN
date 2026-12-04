@@ -1,5 +1,6 @@
 package com.skatemartin.app.game
 
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
@@ -35,7 +36,11 @@ import com.skatemartin.engine.scoring.ScoreEngine
 import com.skatemartin.engine.scoring.ScoreEvent
 import com.skatemartin.engine.scoring.SessionSummary
 import com.skatemartin.engine.sim.MotionSimulator
+import com.skatemartin.engine.trace.SensorTrace
+import com.skatemartin.engine.trace.TraceEvent
+import com.skatemartin.engine.trace.TraceHeader
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.android.asCoroutineDispatcher
@@ -47,6 +52,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.Instant
 import kotlin.random.Random
 
 enum class GameMode(val labelEs: String) {
@@ -134,6 +140,20 @@ data class SessionOutcome(
     val skateState: SkateState?,
 )
 
+/** State of the sensor-trace recorder of the sensor test screen (docs/TRACES.md). */
+data class RecorderUi(
+    val recording: Boolean = false,
+    /** Trick the person is going to repeat (null = free recording). */
+    val label: TrickId? = null,
+    val frames: Int = 0,
+    val elapsedMs: Long = 0,
+    val tricks: Int = 0,
+    /** Absolute path of the last saved trace. */
+    val savedPath: String? = null,
+    val savedSummary: String? = null,
+    val error: String? = null,
+)
+
 /**
  * Orchestrates one game: SensorController → SkateEngine → ScoreEngine / challenges / S.K.A.T.E. →
  * BoardAnimator + sound + haptics, publishing [GameUiState]. All engine work runs on ONE dedicated
@@ -176,6 +196,20 @@ class GameController(
     private val _calibration = MutableStateFlow(CalibrationUi())
     val calibration: StateFlow<CalibrationUi> = _calibration.asStateFlow()
 
+    private class Recording(val header: TraceHeader, val startedMs: Long) {
+        val frames = ArrayList<SensorFrame>(4096)
+        val events = ArrayList<TraceEvent>()
+        var tricks = 0
+        var lastUiMs = 0L
+    }
+    private var recording: Recording? = null // engine thread only
+    private val _recorder = MutableStateFlow(RecorderUi())
+    val recorder: StateFlow<RecorderUi> = _recorder.asStateFlow()
+
+    /** Saves a finished trace and returns its path (set by the app layer; runs on an IO thread). */
+    @Volatile var traceSink: ((SensorTrace) -> String)? = null
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val sensorAvailability get() = sensors.availability
     val isCalibrated: Boolean get() = engine.calibration != null
 
@@ -187,10 +221,13 @@ class GameController(
     fun applySettings(s: AppSettings, screenRotation: ScreenRotation) = scope.launch {
         settings = s
         rotation = screenRotation
-        engine.settings = EngineSettings(
+        val newSettings = EngineSettings(
             stance = s.stance, screenRotation = screenRotation, invertFlip = s.invertFlip,
             invertShove = s.invertShove, sensitivity = s.sensitivity, difficulty = s.difficulty,
         )
+        // A trace replays with the settings it started with: save it before they change.
+        if (newSettings != engine.settings) finishRecording("cambió la orientación de la pantalla o un ajuste")
+        engine.settings = newSettings
         synchronized(animLock) {
             animator.stance = s.stance
             animator.sensitivity = s.sensitivity
@@ -204,6 +241,7 @@ class GameController(
 
     // ------------------------------------------------------------------ calibration
     fun startCalibration(onDone: (CalibrationResult) -> Unit) = scope.launch {
+        finishRecording()
         stopSensorsInternal()
         calibrationDone = onDone
         _calibration.value = CalibrationUi(capturing = true)
@@ -223,6 +261,7 @@ class GameController(
 
     /** Neutral calibration for simulation mode. */
     fun useNeutralCalibration() = scope.launch {
+        finishRecording("cambió la calibración")
         engine.applyCalibration(CalibrationResult.NEUTRAL)
         _calibration.value = CalibrationUi(result = CalibrationResult.NEUTRAL)
     }
@@ -239,6 +278,7 @@ class GameController(
 
     // ------------------------------------------------------------------ sessions
     fun startSession(cfg: SessionConfig) = scope.launch {
+        finishRecording()
         stopSensorsInternal()
         simJob?.cancel()
         config = cfg
@@ -306,6 +346,7 @@ class GameController(
 
     /** Sensor monitor for the calibration test screen (detection on, no scoring). */
     fun startMonitor() = scope.launch {
+        finishRecording()
         stopSensorsInternal()
         config = SessionConfig(GameMode.MONITOR)
         score = ScoreEngine(startMs = now())
@@ -316,9 +357,82 @@ class GameController(
 
     fun stopMonitor() = scope.launch {
         if (config.mode == GameMode.MONITOR) {
+            finishRecording() // leaving the screen (or the app) saves what was recorded
             stopSensorsInternal()
             simJob?.cancel()
             _state.value = GameUiState()
+        }
+    }
+
+    // ------------------------------------------------------------------ sensor traces (sensor test screen)
+    fun setRecordingLabel(label: TrickId?) = scope.launch {
+        if (recording == null) _recorder.update { it.copy(label = label) }
+    }
+
+    /**
+     * Starts recording every frame the engine processes, plus its decisions, from a state a replay
+     * rebuilds exactly ([com.skatemartin.engine.SkateEngine.beginTrace]). Only in the sensor monitor.
+     */
+    fun startRecording() = scope.launch {
+        val st = _state.value
+        if (recording != null || !st.running || st.mode != GameMode.MONITOR) return@launch
+        val start = engine.beginTrace()
+        val header = TraceHeader.of(
+            engine.settings, source = "android", calibration = engine.calibration, filterStart = start,
+            simulated = useSimulation, label = _recorder.value.label,
+            device = "${Build.MANUFACTURER} ${Build.MODEL}".trim(), created = Instant.now().toString(),
+        )
+        recording = Recording(header, now())
+        _recorder.update { it.copy(recording = true, frames = 0, elapsedMs = 0, tricks = 0, error = null) }
+    }
+
+    fun stopRecording() = scope.launch { finishRecording() }
+
+    private fun recordFrame(frame: SensorFrame, events: List<DetectorEvent>) {
+        val r = recording ?: return
+        r.frames += frame
+        for (e in events) {
+            r.events += TraceEvent.of(e)
+            if (e is DetectorEvent.Recognized) r.tricks++
+        }
+        val t = now()
+        if (t - r.startedMs >= MAX_RECORDING_MS || r.frames.size >= MAX_RECORDING_FRAMES) {
+            finishRecording("límite de 2 minutos por grabación")
+        } else if (t - r.lastUiMs >= 200) {
+            r.lastUiMs = t
+            _recorder.update { it.copy(frames = r.frames.size, elapsedMs = t - r.startedMs, tricks = r.tricks) }
+        }
+    }
+
+    /** Ends the recording (if any) and saves it; [stoppedBecause] is shown when it stopped by itself. */
+    private fun finishRecording(stoppedBecause: String? = null) {
+        val r = recording ?: return
+        recording = null
+        val trace = SensorTrace(r.header, r.frames.toList(), r.events.toList())
+        val elapsed = now() - r.startedMs
+        _recorder.update { it.copy(recording = false, frames = trace.frames.size, elapsedMs = elapsed, tricks = r.tricks) }
+        if (trace.frames.isEmpty()) {
+            _recorder.update { it.copy(error = "No ha llegado ningún dato de los sensores: no se ha guardado nada.") }
+            return
+        }
+        val sink = traceSink ?: return
+        ioScope.launch {
+            val saved = runCatching { sink(trace) }
+            _recorder.update { ui ->
+                saved.fold(
+                    onSuccess = { path ->
+                        ui.copy(
+                            savedPath = path, error = null,
+                            savedSummary = "%d muestras · %.1f s · %.0f Hz · %d %s%s%s".format(
+                                trace.frames.size, trace.durationMs / 1000f, trace.rateHz, r.tricks, if (r.tricks == 1) "truco" else "trucos",
+                                if (trace.header.simulated) " · SIMULADA" else "",
+                                stoppedBecause?.let { " · detenida: $it" } ?: "",
+                            ),
+                        )
+                    },
+                    onFailure = { e -> ui.copy(error = "No se pudo guardar la traza: ${e.message}") },
+                )
+            }
         }
     }
 
@@ -352,6 +466,7 @@ class GameController(
         val st = _state.value
         if (!st.running || st.paused) return
         val out = engine.process(frame, simulated)
+        recordFrame(frame, out.events)
         if (!simulated) liveWorld = engine.relativeWorldRotation()
         val ignoreEvents = st.skateWaiting
         if (!ignoreEvents) for (e in out.events) handleEvent(e)
@@ -547,5 +662,11 @@ class GameController(
         scope.cancel()
         thread.quitSafely()
         sfx.release()
+    }
+
+    companion object {
+        /** A recording stops (and is saved) by itself after 2 minutes, or 60 000 frames. */
+        const val MAX_RECORDING_MS = 120_000L
+        const val MAX_RECORDING_FRAMES = 60_000
     }
 }

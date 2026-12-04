@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Folders a FileProvider may share: only the sensor traces the user chooses to share (docs/TRACES.md). -->
+<paths>
+    <external-files-path name="traces" path="traces/" />
+    <files-path name="traces_internal" path="traces/" />
+</paths>

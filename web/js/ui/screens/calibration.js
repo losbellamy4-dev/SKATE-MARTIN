@@ -1,10 +1,13 @@
 // Calibración: 1) postura cómoda + aviso de seguridad, 2) captura de referencia (1,5 s quieto),
-// 3) pantalla de prueba: la tabla imita el móvil, barras por eje y primitivas detectadas.
+// 3) pantalla de prueba: la tabla imita el móvil, barras por eje y primitivas detectadas, y
+//    grabación de trazas de sensores (CSV, docs/TRACES.md) para medir el reconocimiento con datos reales.
 
 import { h, clear, topbar, fmtInt } from '../dom.js';
 import { SkateEngine } from '../../engine/pipeline.js';
 import { BoardAnimator } from '../../engine/animator.js';
-import { trickName } from '../../engine/tricks.js';
+import { TRICKS, trickName } from '../../engine/tricks.js';
+import { TraceRecorder } from '../../engine/trace.js';
+import { browserSummary } from '../../platform/device.js';
 import { captureCalibration } from '../../game/session.js';
 import { CALIBRATION_ISSUES } from '../../engine/calibration.js';
 
@@ -12,6 +15,28 @@ const issueText = (id) => (CALIBRATION_ISSUES[id] ? CALIBRATION_ISSUES[id].messa
 import { axisBars, primitiveChips, simPanel, simKeyToKind, triggerSim } from '../widgets.js';
 
 export const SAFETY_NOTE = 'Sujeta siempre el móvil; giros cortos de muñeca. Nunca lo lances ni lo sueltes.';
+
+/** Saves a trace through the browser's download (a CSV file in the Downloads folder). */
+function downloadTrace(t) {
+  const url = URL.createObjectURL(new Blob([t.text], { type: 'text/csv' }));
+  const a = h('a', { href: url, download: t.name, style: { display: 'none' } });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+const traceFile = (t) => new File([t.text], t.name, { type: 'text/csv' });
+
+/** True if the system share sheet can take a CSV file (Web Share with files: most phones). */
+function canShareFiles() {
+  try {
+    return typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
+      && navigator.canShare({ files: [traceFile({ text: 'x', name: 'x.csv' })] });
+  } catch (_) {
+    return false;
+  }
+}
 
 export function calibrationScreen(app, params) {
   const next = params.next ? decodeURIComponent(params.next) : null;
@@ -27,12 +52,101 @@ export function calibrationScreen(app, params) {
   let chips = null;
   let tiltTxt = null;
   let detTxt = null;
+  // Sensor-trace recorder (step 3). Every frame goes through it while recording.
+  let recorder = null;
+  let recLabel = '';
+  let recUi = null;
+  let recError = '';
+  let lastTrace = null;
+  let lastRecUiAt = 0;
+  const shareOk = canShareFiles();
 
   const setStep = (n) => {
     step = n;
     [...stepsBar.children].forEach((c, i) => c.classList.toggle('on', i <= n));
   };
-  const stopTest = () => { if (release) { release(); release = null; } };
+  const stopTest = () => {
+    finishRecording(); // leaving the test (new calibration, other screen): save what was recorded
+    if (release) { release(); release = null; }
+  };
+
+  const recStatusText = (rec) => `● Grabando ${rec.header.label ? trickName(rec.header.label) : 'libre'} · ${Math.floor(rec.elapsedMs / 1000)} s · `
+    + `${rec.frames.length} muestras · ${rec.tricks} ${rec.tricks === 1 ? 'truco' : 'trucos'}`;
+
+  const updateRecUi = () => {
+    if (!recUi) return;
+    const rec = recorder;
+    recUi.toggle.textContent = rec ? 'Parar y descargar' : 'Grabar traza';
+    recUi.toggle.classList.toggle('btn-rec', !!rec);
+    recUi.select.disabled = !!rec;
+    recUi.badge.hidden = !rec;
+    // The live counter changes every 200 ms: only end-of-recording messages are announced to screen readers.
+    recUi.status.setAttribute('aria-live', rec ? 'off' : 'polite');
+    recUi.status.textContent = rec ? recStatusText(rec) : recError;
+    recUi.status.classList.toggle('rec-on', !!rec);
+    if (rec) { recUi.badge.textContent = `● GRABANDO ${Math.floor(rec.elapsedMs / 1000)} s`; return; }
+    clear(recUi.last);
+    if (!lastTrace) return;
+    recUi.last.append(
+      h('p', { class: 'small' }, h('b', { text: 'Última traza: ' }), h('span', { class: 'mono', 'data-testid': 'rec-file', text: lastTrace.name })),
+      h('p', { class: 'dim small', 'data-testid': 'rec-summary', text: lastTrace.summary }),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn btn-ghost', 'data-testid': 'rec-download', text: 'Descargar CSV', onclick: () => { app.sfx.click(); downloadTrace(lastTrace); } }),
+        shareOk ? h('button', {
+          class: 'btn btn-ghost', 'data-testid': 'rec-share', text: 'Compartir',
+          onclick: () => {
+            app.sfx.click();
+            navigator.share({ files: [traceFile(lastTrace)], title: lastTrace.name, text: 'Traza de sensores de Skate Martin' })
+              .catch((e) => { if (e && e.name !== 'AbortError') { recError = `No se pudo compartir: ${e.message || e}`; updateRecUi(); } });
+          },
+        }) : null));
+  };
+
+  const startRecording = () => {
+    if (recorder || !engine || step !== 2) return;
+    recError = '';
+    recorder = new TraceRecorder(engine, { label: recLabel || null, simulated: app.input.simulated, device: browserSummary(), source: 'web' });
+    updateRecUi();
+  };
+
+  /** Ends the recording (if any). `download` = save the file now (needs the user's tap on most browsers). */
+  function finishRecording({ download = true } = {}) {
+    const rec = recorder;
+    if (!rec) return;
+    recorder = null;
+    if (!rec.frames.length) {
+      recError = 'No ha llegado ningún dato de los sensores: no se ha guardado nada.';
+      updateRecUi();
+      return;
+    }
+    lastTrace = { name: rec.fileName(), text: rec.toText(), summary: rec.summary() };
+    recError = download ? '' : 'La grabación se ha detenido sola: pulsa «Descargar CSV» para guardarla.';
+    if (download) downloadTrace(lastTrace);
+    updateRecUi();
+  }
+
+  const recordingBlock = () => {
+    const select = h('select', { 'data-testid': 'rec-label', 'aria-label': 'Truco que vas a repetir en la grabación', onchange: (e) => { recLabel = e.target.value; } },
+      h('option', { value: '', text: 'Libre (sin etiqueta)' }),
+      TRICKS.map((t) => h('option', { value: t.id, text: t.name })));
+    select.value = recLabel;
+    recUi = {
+      select,
+      toggle: h('button', { class: 'btn btn-ghost', 'data-testid': 'rec-toggle', text: 'Grabar traza', onclick: () => { app.sfx.click(); if (recorder) finishRecording(); else startRecording(); } }),
+      status: h('p', { class: 'small', 'data-testid': 'rec-status', text: '' }),
+      last: h('div', { 'data-testid': 'rec-last' }),
+      badge: recUi && recUi.badge,
+    };
+    if (!recUi.badge) { recUi.badge = h('div', { class: 'rec-badge', 'data-testid': 'rec-badge', hidden: true }); stage.appendChild(recUi.badge); }
+    updateRecUi();
+    return h('div', { class: 'rec-block' },
+      h('h3', { text: 'Grabación de trazas' }),
+      h('p', { class: 'dim small', text: 'Graba los datos crudos de los sensores mientras repites un truco (elige cuál): el fichero CSV sirve para medir y ajustar el reconocimiento en un ordenador. '
+        + 'Solo guarda datos de movimiento, los ajustes del juego y el tipo de navegador. Máximo 2 minutos por grabación.' }),
+      h('div', { class: 'row' }, select, recUi.toggle),
+      recUi.status,
+      recUi.last);
+  };
   const newEngine = () => {
     engine = new SkateEngine(app.engineSettings());
     const es = engine.settings;
@@ -58,6 +172,7 @@ export function calibrationScreen(app, params) {
   };
 
   const capture = async () => {
+    stopTest(); // "Repetir calibración" from the test step: its frame consumer must not stay registered
     setStep(1);
     newEngine();
     const ring = h('div', { class: 'ring', style: { '--p': 0 } }, h('span', { text: '0 %' }));
@@ -103,11 +218,13 @@ export function calibrationScreen(app, params) {
       h('h3', { text: 'Primitivas detectadas' }), chips.el,
       detTxt,
       app.input.simulated ? simPanel(app, { tricks: ['OLLIE', 'KICKFLIP', 'HEELFLIP', 'SHUVIT'], title: 'SIMULADO' }) : null,
+      recordingBlock(),
       h('div', { class: 'row' },
         h('button', { class: 'btn btn-ghost', text: 'Repetir calibración', onclick: () => { app.sfx.click(); capture(); } }),
         h('button', { class: 'btn', 'data-testid': 'calib-continue', text: next ? 'Continuar' : 'Hecho', onclick: () => { app.sfx.click(); app.go(next || '#/inicio'); } })));
     release = app.input.acquire((frame, simulated) => {
-      const { events } = engine.process(frame, simulated);
+      const { events } = recorder ? recorder.process(frame, simulated) : engine.process(frame, simulated);
+      if (recorder && recorder.done) finishRecording({ download: false }); // 2-minute limit or source change
       for (const e of events) {
         if (e.type === 'pop') animator.onPop(e.t);
         else if (e.type === 'recognized') { animator.onRecognized(e.result.trick, e.t); detTxt.textContent = `Detectado: ${trickName(e.result.trick)}${e.result.simulated ? ' · SIMULADO' : ''}`; }
@@ -133,6 +250,7 @@ export function calibrationScreen(app, params) {
         const s = engine.lastSnapshot;
         chips.update(s.primitives);
         tiltTxt.textContent = `Inclinación derecha ${fmtInt(s.tiltRightDeg)}° · adelante ${fmtInt(s.tiltForwardDeg)}° · giro ${fmtInt(s.yawDeg)}°`;
+        if (recorder && now - lastRecUiAt >= 200) { lastRecUiAt = now; updateRecUi(); }
       } else {
         app.board.setPose(idlePose);
       }

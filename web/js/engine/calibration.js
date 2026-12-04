@@ -129,3 +129,6 @@ export class SampleRateEstimator {
   get rateHz() { return this.avgDtMs <= 0 ? 0 : 1000 / this.avgDtMs; }
   reset() { this.lastMs = null; this.avgDtMs = 0; this.samples = 0; }
 }
+
+/** Builds a calibration result from stored values (used to read sensor traces back, see trace.js). */
+export { makeResult as makeCalibrationResult };
