@@ -82,7 +82,9 @@ de Android, lo que permite probarlo en la JVM y reutilizarlo; la web lo replica 
 
 ## Render 3D
 
-Todo es procedural y original: tabla tipo *popsicle* con kicktails asimétricos (`DeckGeometry`),
+Si OpenGL no está disponible o el renderer informa de un error (shader, contexto, excepción en un frame), `BoardView`
+cambia a `BoardFallback2D`: proyecta en un `Canvas` la misma geometría y pose, de modo que la zona de la tabla nunca
+queda vacía ni se cierra la app. Todo es procedural y original: tabla tipo *popsicle* con kicktails asimétricos (`DeckGeometry`),
 ejes, ruedas que giran según la distancia recorrida, sombra de contacto, suelo de hormigón con juntas
 que se desplaza, niebla y cielo en degradado. Las texturas (gráfico de la tabla, lija, suelo) se dibujan
 con `Canvas` en tiempo de ejecución según la personalización. La compensación de contacto evita que la
@@ -97,4 +99,7 @@ tabla atraviese el suelo al inclinarla (pivota sobre el punto más bajo, como un
   bails, S.K.A.T.E., niveles, sesiones simuladas, logros, desbloqueos, desafíos, calibración, animador.
 * `app/src/test/java/com/skatemartin/app/MeshGeometryTest.kt` — geometría 3D procedural.
 * `app/src/test/java/com/skatemartin/app/PersistenceJsonTest.kt` — documentos JSON de persistencia.
+* `engine/src/test/kotlin/com/skatemartin/engine/RobustnessTest.kt` — frecuencias de muestreo 50–400 Hz y trucos encadenados.
+* `app/src/test/java/com/skatemartin/app/ui/AppUiTest.kt` — UI y navegación en la JVM (Robolectric + Compose UI test):
+  botones de Inicio/Modos, doble toque durante transiciones y partida simulada completa; genera capturas.
 * `web/tests/*.test.mjs` — motor web con `node --test`.

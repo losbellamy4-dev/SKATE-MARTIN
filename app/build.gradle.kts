@@ -35,6 +35,21 @@ android {
         buildConfig = true
     }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    testOptions {
+        unitTests {
+            // Robolectric UI tests (Compose on the JVM, no emulator needed).
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric downloads the Android framework jar at test time; use the same Maven Central
+                // mirror as settings.gradle.kts (Maven Central itself rate-limits this build environment).
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+                it.systemProperty("robolectric.dependency.repo.id", "central-mirror")
+                // Screenshots rendered by the UI tests (Robolectric native graphics) go here.
+                it.systemProperty("skate.screenshots.dir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+                it.maxHeapSize = "3g"
+            }
+        }
+    }
 }
 
 kotlin {
@@ -70,6 +85,12 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.test.ext:junit-ktx:1.2.1")
     // Real org.json for JVM unit tests (android.jar only ships stubs).
     testImplementation("org.json:json:20240303")
 }

@@ -100,7 +100,7 @@ fun StatsScreen(vm: AppViewModel, onBack: () -> Unit) {
                             if (s.challengeCompleted) { Spacer(Modifier.width(4.dp)); TagChip("Desafío", c.good) }
                         }
                         Row {
-                            Text("${s.score} pts · ${s.tricksLanded} trucos · combo ${s.bestComboTricks}", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                            Text("${s.score} pts · ${s.tricksLanded} ${if (s.tricksLanded == 1) "truco" else "trucos"} · combo ${s.bestComboTricks}", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
                             Text(fmt.format(Date(s.startedAt)), style = MaterialTheme.typography.bodySmall, color = c.muted)
                         }
                     }

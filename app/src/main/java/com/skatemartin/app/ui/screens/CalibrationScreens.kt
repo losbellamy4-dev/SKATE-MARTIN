@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -108,20 +110,10 @@ fun CalibrationScreen(vm: AppViewModel, onBack: () -> Unit, onContinue: () -> Un
                                 "Este dispositivo no tiene los sensores necesarios. Puedes jugar en modo simulación (los trucos se generan con botones y se marcan como SIMULADO).",
                                 style = MaterialTheme.typography.bodyMedium, color = c.warn,
                             )
-                            Spacer(Modifier.height(8.dp))
-                            SkateButton("Usar modo simulación", {
-                                vm.updateSettings { it.copy(simulation = true) }
-                                vm.game.useNeutralCalibration()
-                                onContinue()
-                            })
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SkateButton("Capturar referencia", { start() })
-                                SkateButton("Omitir", { vm.game.useNeutralCalibration(); onContinue() }, primary = false)
-                            }
                             Text(
                                 "Omitir usa valores por defecto (sin corrección de deriva): el reconocimiento será menos preciso.",
-                                style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodySmall, color = c.muted,
                             )
                         }
                     }
@@ -155,18 +147,46 @@ fun CalibrationScreen(vm: AppViewModel, onBack: () -> Unit, onContinue: () -> Un
                         InfoRow("Ruido acelerómetro", "%.2f m/s²".format(r.accelNoise))
                         InfoRow("Deriva corregida", "%.3f rad/s".format(r.gyroBias.length()))
                         InfoRow("Inclinación respecto a plano", "${abs(r.tiltFromFlatDeg).toInt()}°")
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SkateButton("Continuar", onContinue, enabled = r.ok)
-                            SkateButton("Repetir", { start() }, primary = false)
-                            if (!sessionActive && r.ok) SkateButton("Probar sensores", onTest, primary = false)
-                        }
                     }
                 }
             }
             Spacer(Modifier.width(24.dp))
-            Box(Modifier.weight(0.8f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            // Right pane: progress ring + the step's actions, always visible (the left column may scroll).
+            BoxWithConstraints(Modifier.weight(0.8f).fillMaxHeight()) {
+            val paneHeight = maxHeight
+            Column(
+                // Centred when it fits, scrollable on very short screens.
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = paneHeight),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
                 CaptureRing(progress = if (step == CalStep.CAPTURE) cal.progress else if (step == CalStep.RESULT) 1f else 0f, ok = step != CalStep.RESULT || cal.result?.ok == true)
+                Spacer(Modifier.height(14.dp))
+                val full = Modifier.fillMaxWidth()
+                when (step) {
+                    CalStep.INTRO -> if (!avail.canPlayWithSensors) {
+                        SkateButton("Usar modo simulación", {
+                            vm.updateSettings { it.copy(simulation = true) }
+                            vm.game.useNeutralCalibration()
+                            onContinue()
+                        }, modifier = full)
+                    } else {
+                        SkateButton("Capturar referencia", { start() }, modifier = full)
+                        Spacer(Modifier.height(8.dp))
+                        SkateButton("Omitir", { vm.game.useNeutralCalibration(); onContinue() }, primary = false, modifier = full)
+                    }
+                    CalStep.CAPTURE -> Unit
+                    CalStep.RESULT -> {
+                        val r = cal.result ?: CalibrationResult.NEUTRAL
+                        SkateButton("Continuar", onContinue, enabled = r.ok, modifier = full)
+                        Spacer(Modifier.height(8.dp))
+                        Row(full, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SkateButton("Repetir", { start() }, primary = false, modifier = Modifier.weight(1f))
+                            if (!sessionActive && r.ok) SkateButton("Probar sensores", onTest, primary = false, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
             }
         }
     }
@@ -187,7 +207,7 @@ private fun SensorCheck(name: String, ok: Boolean, detail: String) {
 private fun CaptureRing(progress: Float, ok: Boolean) {
     val c = Skate.colors
     Box(contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(220.dp)) {
+        Canvas(Modifier.size(170.dp)) {
             val stroke = 18f
             drawArc(c.surface2, 0f, 360f, false, Offset(stroke, stroke), Size(size.width - 2 * stroke, size.height - 2 * stroke), style = Stroke(stroke))
             drawArc(if (ok) c.accent else c.bad, -90f, 360f * progress, false, Offset(stroke, stroke), Size(size.width - 2 * stroke, size.height - 2 * stroke), style = Stroke(stroke, cap = StrokeCap.Round))
@@ -195,7 +215,7 @@ private fun CaptureRing(progress: Float, ok: Boolean) {
             val w = size.width * 0.46f; val h = w * 0.5f
             drawRoundRect(c.text, Offset((size.width - w) / 2, (size.height - h) / 2), Size(w, h), androidx.compose.ui.geometry.CornerRadius(14f, 14f), style = Stroke(5f))
         }
-        Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.padding(top = 110.dp))
+        Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.padding(top = 86.dp))
     }
 }
 

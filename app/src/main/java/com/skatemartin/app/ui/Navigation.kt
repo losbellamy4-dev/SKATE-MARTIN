@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -58,8 +60,26 @@ object Routes {
     fun trick(t: TrickId) = "trick/${t.name}"
 }
 
+/**
+ * True when the current destination is settled (RESUMED), i.e. not in the middle of a transition. User taps that
+ * arrive during a transition (double taps) are ignored, so a screen is never opened twice and a double "back"
+ * can never pop the root destination and leave an empty screen.
+ */
+fun NavHostController.isSettled(): Boolean = currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+
+/** User-initiated navigation (ignored during transitions). */
+fun NavHostController.go(route: String, builder: NavOptionsBuilder.() -> Unit = {}) {
+    if (isSettled()) navigate(route, builder)
+}
+
+/** User-initiated "back" (ignored during transitions; never pops the root destination). */
+fun NavHostController.back() {
+    if (isSettled() && previousBackStackEntry != null) popBackStack()
+}
+
 /** Starts a session, going through calibration first when real sensors are used and not calibrated. */
 fun NavHostController.play(vm: AppViewModel, cfg: SessionConfig) {
+    if (!isSettled()) return
     vm.prepareSession(cfg)
     if (vm.needsCalibration()) navigate(Routes.calibration("game")) else navigate(Routes.GAME)
 }
@@ -78,12 +98,16 @@ fun SkateNavHost(vm: AppViewModel) {
         ) {
             composable(Routes.SPLASH) {
                 SplashScreen(onDone = {
-                    val next = if (vm.settings.value.tutorialSeen) Routes.HOME else Routes.TUTORIAL
-                    nav.navigate(next) { popUpTo(Routes.SPLASH) { inclusive = true } }
+                    // onDone can come from the timer and from a tap: navigate only once.
+                    if (nav.currentBackStackEntry?.destination?.route == Routes.SPLASH) {
+                        val next = if (vm.settings.value.tutorialSeen) Routes.HOME else Routes.TUTORIAL
+                        nav.navigate(next) { popUpTo(Routes.SPLASH) { inclusive = true } }
+                    }
                 })
             }
             composable(Routes.TUTORIAL) {
-                TutorialScreen(vm, onFinish = { calibrate ->
+                TutorialScreen(vm, onFinish = onFinish@{ calibrate ->
+                    if (!nav.isSettled()) return@onFinish
                     vm.updateSettings { it.copy(tutorialSeen = true) }
                     val wasFirstRun = nav.previousBackStackEntry == null
                     if (wasFirstRun) nav.navigate(Routes.HOME) { popUpTo(Routes.TUTORIAL) { inclusive = true } } else nav.popBackStack()
@@ -93,26 +117,26 @@ fun SkateNavHost(vm: AppViewModel) {
             composable(Routes.HOME) {
                 HomeScreen(
                     vm,
-                    onPlay = { nav.navigate(Routes.MODES) },
+                    onPlay = { nav.go(Routes.MODES) },
                     onQuickPlay = { nav.play(vm, SessionConfig(GameMode.FREE)) },
-                    onNavigate = { nav.navigate(it) },
+                    onNavigate = { nav.go(it) },
                 )
             }
             composable(Routes.MODES) {
                 ModeSelectScreen(
                     vm,
-                    onBack = { nav.popBackStack() },
+                    onBack = { nav.back() },
                     onStart = { cfg -> nav.play(vm, cfg) },
-                    onChallenges = { nav.navigate(Routes.CHALLENGES) },
-                    onSkate = { nav.navigate(Routes.SKATE_SETUP) },
-                    onSensorTest = { nav.navigate(Routes.SENSOR_TEST) },
+                    onChallenges = { nav.go(Routes.CHALLENGES) },
+                    onSkate = { nav.go(Routes.SKATE_SETUP) },
+                    onSensorTest = { nav.go(Routes.SENSOR_TEST) },
                 )
             }
             composable(Routes.CHALLENGES) {
-                ChallengesScreen(vm, onBack = { nav.popBackStack() }, onStart = { cfg -> nav.play(vm, cfg) })
+                ChallengesScreen(vm, onBack = { nav.back() }, onStart = { cfg -> nav.play(vm, cfg) })
             }
             composable(Routes.SKATE_SETUP) {
-                SkateSetupScreen(vm, onBack = { nav.popBackStack() }, onStart = { cfg -> nav.play(vm, cfg) })
+                SkateSetupScreen(vm, onBack = { nav.back() }, onStart = { cfg -> nav.play(vm, cfg) })
             }
             composable(
                 Routes.CALIBRATION,
@@ -121,51 +145,51 @@ fun SkateNavHost(vm: AppViewModel) {
                 val next = entry.arguments?.getString("next") ?: "back"
                 CalibrationScreen(
                     vm,
-                    onBack = { nav.popBackStack() },
+                    onBack = { nav.back() },
                     onContinue = {
-                        if (next == "game") nav.navigate(Routes.GAME) { popUpTo(Routes.CALIBRATION) { inclusive = true } } else nav.popBackStack()
+                        if (next == "game") nav.go(Routes.GAME) { popUpTo(Routes.CALIBRATION) { inclusive = true } } else nav.back()
                     },
-                    onTest = { nav.navigate(Routes.SENSOR_TEST) },
+                    onTest = { nav.go(Routes.SENSOR_TEST) },
                 )
             }
             composable(Routes.SENSOR_TEST) {
-                SensorTestScreen(vm, onBack = { nav.popBackStack() }, onRecalibrate = { nav.navigate(Routes.calibration("back")) })
+                SensorTestScreen(vm, onBack = { nav.back() }, onRecalibrate = { nav.go(Routes.calibration("back")) })
             }
             composable(Routes.GAME) {
                 GameScreen(
                     vm,
                     onFinished = { nav.navigate(Routes.RESULTS) { popUpTo(Routes.GAME) { inclusive = true } } },
-                    onExit = { nav.popBackStack() },
-                    onRecalibrate = { nav.navigate(Routes.calibration("back")) },
+                    onExit = { nav.back() },
+                    onRecalibrate = { nav.go(Routes.calibration("back")) },
                 )
             }
             composable(Routes.RESULTS) {
                 ResultsScreen(
                     vm,
-                    onAgain = { nav.navigate(Routes.GAME) { popUpTo(Routes.RESULTS) { inclusive = true } } },
-                    onHome = { if (!nav.popBackStack(Routes.HOME, inclusive = false)) nav.navigate(Routes.HOME) },
-                    onStats = { nav.navigate(Routes.STATS) },
+                    onAgain = { nav.go(Routes.GAME) { popUpTo(Routes.RESULTS) { inclusive = true } } },
+                    onHome = { if (nav.isSettled() && !nav.popBackStack(Routes.HOME, inclusive = false)) nav.navigate(Routes.HOME) },
+                    onStats = { nav.go(Routes.STATS) },
                 )
             }
-            composable(Routes.STATS) { StatsScreen(vm, onBack = { nav.popBackStack() }) }
-            composable(Routes.TRICKS) { TrickIndexScreen(vm, onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.trick(it)) }) }
+            composable(Routes.STATS) { StatsScreen(vm, onBack = { nav.back() }) }
+            composable(Routes.TRICKS) { TrickIndexScreen(vm, onBack = { nav.back() }, onOpen = { nav.go(Routes.trick(it)) }) }
             composable(Routes.TRICK, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                 val trick = TrickId.byName(entry.arguments?.getString("id") ?: "") ?: TrickId.OLLIE
                 TrickDetailScreen(
                     vm, trick,
-                    onBack = { nav.popBackStack() },
+                    onBack = { nav.back() },
                     onTrain = { nav.play(vm, SessionConfig(GameMode.TRAINING, trainingTarget = trick)) },
                 )
             }
-            composable(Routes.ACHIEVEMENTS) { AchievementsScreen(vm, onBack = { nav.popBackStack() }) }
-            composable(Routes.CUSTOMIZE) { CustomizeScreen(vm, onBack = { nav.popBackStack() }) }
+            composable(Routes.ACHIEVEMENTS) { AchievementsScreen(vm, onBack = { nav.back() }) }
+            composable(Routes.CUSTOMIZE) { CustomizeScreen(vm, onBack = { nav.back() }) }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     vm,
-                    onBack = { nav.popBackStack() },
-                    onCalibrate = { nav.navigate(Routes.calibration("back")) },
-                    onTutorial = { nav.navigate(Routes.TUTORIAL) },
-                    onSensorTest = { nav.navigate(Routes.SENSOR_TEST) },
+                    onBack = { nav.back() },
+                    onCalibrate = { nav.go(Routes.calibration("back")) },
+                    onTutorial = { nav.go(Routes.TUTORIAL) },
+                    onSensorTest = { nav.go(Routes.SENSOR_TEST) },
                 )
             }
         }

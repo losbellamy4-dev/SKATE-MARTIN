@@ -71,10 +71,16 @@ fun HomeScreen(vm: AppViewModel, onPlay: () -> Unit, onQuickPlay: () -> Unit, on
     val avail = vm.sensorAvailability
     Row(Modifier.fillMaxSize().background(c.bg)) {
         Column(
-            Modifier.weight(0.95f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 28.dp, top = 20.dp, end = 12.dp, bottom = 20.dp),
+            Modifier.weight(0.95f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 28.dp, top = 16.dp, end = 12.dp, bottom = 16.dp),
         ) {
-            Wordmark(big = true)
-            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Wordmark(big = true)
+                Spacer(Modifier.weight(1f))
+                androidx.compose.material3.IconButton(onClick = { onNavigate(Routes.SETTINGS) }) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Ajustes", tint = c.text)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             // Level / XP.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(8.dp)).background(c.surface2).padding(horizontal = 10.dp, vertical = 4.dp)) {
@@ -89,19 +95,19 @@ fun HomeScreen(vm: AppViewModel, onPlay: () -> Unit, onQuickPlay: () -> Unit, on
                 "${profile.xp - Progression.xpToReach(profile.level)} / ${Progression.xpToReach(profile.level + 1) - Progression.xpToReach(profile.level)} XP",
                 style = MaterialTheme.typography.labelSmall, color = c.muted,
             )
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SkateButton("Jugar", onPlay, icon = Icons.Filled.PlayArrow, modifier = Modifier.width(180.dp))
-                SkateButton("Sesión rápida", onQuickPlay, primary = false)
-            }
             Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SkateButton("Jugar", onPlay, icon = Icons.Filled.PlayArrow, modifier = Modifier.weight(1f))
+                SkateButton("Sesión rápida", onQuickPlay, primary = false, modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
             val items = listOf(
                 "Trucos" to Routes.TRICKS, "Estadísticas" to Routes.STATS, "Logros" to Routes.ACHIEVEMENTS,
                 "Personalizar" to Routes.CUSTOMIZE, "Calibrar" to Routes.calibration("back"), "Tutorial" to Routes.TUTORIAL,
             )
             items.chunked(3).forEach { row ->
-                Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { (label, route) -> SkateButton(label, { onNavigate(route) }, primary = false, compact = true, modifier = Modifier.width(140.dp)) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (label, route) -> SkateButton(label, { onNavigate(route) }, primary = false, compact = true, modifier = Modifier.weight(1f)) }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -118,10 +124,6 @@ fun HomeScreen(vm: AppViewModel, onPlay: () -> Unit, onQuickPlay: () -> Unit, on
                     },
                     style = MaterialTheme.typography.bodySmall, color = c.muted,
                 )
-                Spacer(Modifier.width(6.dp))
-                androidx.compose.material3.IconButton(onClick = { onNavigate(Routes.SETTINGS) }) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Ajustes", tint = c.text)
-                }
             }
         }
         Box(Modifier.weight(1.05f).fillMaxHeight()) {

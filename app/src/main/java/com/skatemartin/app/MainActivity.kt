@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -44,12 +45,15 @@ class MainActivity : ComponentActivity() {
 
     /** The engine needs the real display rotation (landscape 90° or 270°) to map device axes. */
     private fun updateRotation() {
-        val r = if (Build.VERSION.SDK_INT >= 30) {
-            display?.rotation ?: Surface.ROTATION_90
+        val d: Display? = if (Build.VERSION.SDK_INT >= 30) {
+            // getDisplay() throws if the context is not associated with a display: fall back to the default one.
+            (try { display } catch (e: UnsupportedOperationException) { null })
+                ?: getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
         } else {
             @Suppress("DEPRECATION")
-            windowManager.defaultDisplay.rotation
+            windowManager.defaultDisplay
         }
+        val r = d?.rotation ?: Surface.ROTATION_90
         val deg = when (r) {
             Surface.ROTATION_0 -> 0
             Surface.ROTATION_90 -> 90

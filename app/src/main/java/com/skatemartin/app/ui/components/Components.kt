@@ -1,5 +1,14 @@
 package com.skatemartin.app.ui.components
 
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -89,7 +98,7 @@ fun SkateButton(
             Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text.uppercase(), color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(text.uppercase(), MaterialTheme.typography.labelLarge, fg, minScale = 0.7f)
     }
 }
 
@@ -137,9 +146,31 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, accent
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).background(c.surface).padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = if (accent) c.accent else c.text, maxLines = 1)
-        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1)
+        FitText(value, MaterialTheme.typography.headlineMedium, if (accent) c.accent else c.text)
+        FitText(label.uppercase(), MaterialTheme.typography.labelSmall, c.muted)
     }
+}
+
+/** Single-line text that shrinks (down to [minScale]) instead of being cut when it does not fit its width. */
+@Composable
+fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, minScale: Float = 0.6f) {
+    var scale by remember(text) { mutableFloatStateOf(1f) }
+    var ready by remember(text) { mutableStateOf(false) }
+    fun TextUnit.scaled() = if (isSpecified) this * scale else this
+    Text(
+        text,
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        style = style.copy(fontSize = style.fontSize.scaled(), letterSpacing = style.letterSpacing.scaled()),
+        modifier = modifier.drawWithContent { if (ready) drawContent() },
+        onTextLayout = { r ->
+            // With an ellipsis the layout keeps the constrained width, so also check whether the line was cut.
+            val overflow = r.didOverflowWidth || (r.lineCount > 0 && r.isLineEllipsized(0))
+            if (overflow && scale > minScale) scale = (scale - 0.06f).coerceAtLeast(minScale) else ready = true
+        },
+    )
 }
 
 @Composable
@@ -178,12 +209,12 @@ fun Wordmark(modifier: Modifier = Modifier, big: Boolean = true) {
     Column(modifier) {
         Text(
             "SKATE", fontFamily = Condensed, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic,
-            fontSize = if (big) 64.sp else 34.sp, lineHeight = if (big) 60.sp else 32.sp, color = c.text, letterSpacing = (-1).sp,
+            fontSize = if (big) 56.sp else 34.sp, lineHeight = if (big) 54.sp else 32.sp, color = c.text, letterSpacing = (-1).sp,
         )
         Box(Modifier.clip(RoundedCornerShape(6.dp)).background(c.accent).padding(horizontal = 10.dp, vertical = 2.dp)) {
             Text(
                 "MARTIN", fontFamily = Condensed, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic,
-                fontSize = if (big) 30.sp else 16.sp, color = c.onAccent, letterSpacing = 4.sp,
+                fontSize = if (big) 26.sp else 16.sp, color = c.onAccent, letterSpacing = 4.sp,
             )
         }
     }

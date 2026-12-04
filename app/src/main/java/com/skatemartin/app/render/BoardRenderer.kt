@@ -40,6 +40,16 @@ class BoardRenderer(private val camera: CameraMode) : GLSurfaceView.Renderer {
     @Volatile var poseProvider: (Long) -> BoardPose = { IDLE_POSE }
     @Volatile var loadout: BoardLoadout = BoardLoadout()
     @Volatile var stance: Stance = Stance.REGULAR
+    /** Called (on the GL thread) once if the renderer cannot work on this device; the view then shows a 2D fallback. */
+    @Volatile var onFailure: ((String) -> Unit)? = null
+    @Volatile private var failed = false
+
+    private fun fail(reason: String, e: Throwable? = null) {
+        if (failed) return
+        failed = true
+        Log.e(TAG, "GL renderer disabled: $reason", e)
+        onFailure?.invoke(reason)
+    }
 
     private class GpuMesh(val vbo: Int, val ibo: Int, val count: Int)
 
@@ -95,7 +105,17 @@ class BoardRenderer(private val camera: CameraMode) : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        if (failed) return
+        try {
+            setupGl()
+        } catch (e: Throwable) {
+            fail("setup", e)
+        }
+    }
+
+    private fun setupGl() {
         program = buildProgram(VS, FS)
+        if (program == 0) { fail("shader"); return }
         aPos = GLES20.glGetAttribLocation(program, "aPos")
         aNormal = GLES20.glGetAttribLocation(program, "aNormal")
         aUv = GLES20.glGetAttribLocation(program, "aUv")
@@ -134,6 +154,7 @@ class BoardRenderer(private val camera: CameraMode) : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        if (failed) return
         GLES20.glViewport(0, 0, width, height)
         aspect = if (height > 0) width.toFloat() / height else 1.6f
         val fov = if (camera == CameraMode.GAME) 42f else 36f
@@ -153,6 +174,19 @@ class BoardRenderer(private val camera: CameraMode) : GLSurfaceView.Renderer {
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        if (failed) {
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            return
+        }
+        try {
+            drawFrame()
+        } catch (e: Throwable) {
+            fail("frame", e)
+        }
+    }
+
+    private fun drawFrame() {
         val now = SystemClock.elapsedRealtime()
         val l = loadout
         if (l != applied) applyLoadout(l)
@@ -357,7 +391,11 @@ class BoardRenderer(private val camera: CameraMode) : GLSurfaceView.Renderer {
         GLES20.glLinkProgram(p)
         val ok = IntArray(1)
         GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0)
-        if (ok[0] == 0) Log.e(TAG, "link: " + GLES20.glGetProgramInfoLog(p))
+        if (ok[0] == 0) {
+            Log.e(TAG, "link: " + GLES20.glGetProgramInfoLog(p))
+            GLES20.glDeleteProgram(p)
+            return 0
+        }
         return p
     }
 
@@ -436,6 +474,8 @@ class SafeConfigChooser : GLSurfaceView.EGLConfigChooser {
                 EGL10.EGL_RENDERABLE_TYPE, es2, EGL10.EGL_NONE),
             intArrayOf(EGL10.EGL_RED_SIZE, 5, EGL10.EGL_GREEN_SIZE, 6, EGL10.EGL_BLUE_SIZE, 5, EGL10.EGL_DEPTH_SIZE, 16,
                 EGL10.EGL_RENDERABLE_TYPE, es2, EGL10.EGL_NONE),
+            // Last resort: any ES 2.0 config (no depth requirement).
+            intArrayOf(EGL10.EGL_RENDERABLE_TYPE, es2, EGL10.EGL_NONE),
         )
         for (a in attempts) {
             val num = IntArray(1)
