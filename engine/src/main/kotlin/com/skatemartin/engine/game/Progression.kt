@@ -23,23 +23,37 @@ data class ProfileStats(
     val xp: Int = 0,
     val playTimeMs: Long = 0,
     val calibrations: Int = 0,
+    /** Sessions played with the motion simulator (they never count towards records or achievements). */
+    val simulatedSessions: Int = 0,
 ) {
     val distinctTricks: Int get() = trickCounts.count { it.value > 0 }
     val accuracy: Float get() = if (attempts == 0) 0f else tricksLanded.toFloat() / attempts
     val level: Int get() = Progression.levelForXp(xp)
     val requiredTricksLanded: Int get() = TrickId.requiredTricks.count { (trickCounts[it] ?: 0) > 0 }
 
-    /** Real-sensor sessions only count towards records; simulated sessions only give stats of practice. */
+    /**
+     * Real-sensor sessions update every statistic. Simulated sessions (motion simulator) only add
+     * play time, session count and their reduced XP: they never count as landed tricks, records,
+     * achievements or challenges, so simulation is never presented as real skill.
+     */
     fun withSession(s: SessionSummary, xpGained: Int): ProfileStats {
+        if (s.simulated) {
+            return copy(
+                sessions = sessions + 1,
+                simulatedSessions = simulatedSessions + 1,
+                xp = xp + xpGained,
+                playTimeMs = playTimeMs + s.durationMs,
+            )
+        }
         val counts = trickCounts.toMutableMap()
         for ((k, v) in s.trickCounts) counts[k] = (counts[k] ?: 0) + v
         return copy(
             sessions = sessions + 1,
             totalScore = totalScore + s.score,
-            bestScore = if (s.simulated) bestScore else max(bestScore, s.score),
-            bestComboPoints = if (s.simulated) bestComboPoints else max(bestComboPoints, s.bestComboPoints),
-            bestComboTricks = if (s.simulated) bestComboTricks else max(bestComboTricks, s.bestComboTricks),
-            bestTrickPoints = if (s.simulated) bestTrickPoints else max(bestTrickPoints, s.bestTrick?.points ?: 0),
+            bestScore = max(bestScore, s.score),
+            bestComboPoints = max(bestComboPoints, s.bestComboPoints),
+            bestComboTricks = max(bestComboTricks, s.bestComboTricks),
+            bestTrickPoints = max(bestTrickPoints, s.bestTrick?.points ?: 0),
             tricksLanded = tricksLanded + s.tricksLanded,
             attempts = attempts + s.attempts,
             bails = bails + s.bails,

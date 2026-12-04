@@ -143,7 +143,13 @@ class GameRulesTest {
         assertTrue(sum.simulated)
         val stats = ProfileStats().withSession(sum, Progression.sessionXp(sum))
         assertEquals(0, stats.bestScore)
-        assertEquals(1, stats.tricksLanded)
+        // Simulated tricks are practice only: no landed-trick stats, no achievements.
+        assertEquals(0, stats.tricksLanded)
+        assertEquals(0, stats.totalScore)
+        assertTrue(stats.trickCounts.isEmpty())
+        assertEquals(1, stats.sessions)
+        assertEquals(1, stats.simulatedSessions)
+        assertTrue(AchievementCatalog.newlyUnlocked(stats).isEmpty())
         assertEquals((sum.score / 20 + 5) / 4, stats.xp)
     }
 

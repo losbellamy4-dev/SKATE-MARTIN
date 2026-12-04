@@ -1,0 +1,298 @@
+package com.skatemartin.app.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.skatemartin.app.AppViewModel
+import com.skatemartin.app.game.GameMode
+import com.skatemartin.app.game.HudMessage
+import com.skatemartin.app.render.BoardView
+import com.skatemartin.app.render.CameraMode
+import com.skatemartin.app.ui.components.InfoRow
+import com.skatemartin.app.ui.components.ProgressBar
+import com.skatemartin.app.ui.components.ScreenScaffold
+import com.skatemartin.app.ui.components.SectionTitle
+import com.skatemartin.app.ui.components.SkateButton
+import com.skatemartin.app.ui.components.TagChip
+import com.skatemartin.app.ui.theme.Skate
+import com.skatemartin.engine.calibration.CalibrationResult
+import com.skatemartin.engine.detection.DetectorState
+import com.skatemartin.engine.detection.TrickId
+import kotlin.math.abs
+
+private enum class CalStep { INTRO, CAPTURE, RESULT }
+
+@Composable
+fun CalibrationScreen(vm: AppViewModel, onBack: () -> Unit, onContinue: () -> Unit, onTest: () -> Unit) {
+    val c = Skate.colors
+    val cal by vm.game.calibration.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var step by remember { mutableStateOf(CalStep.INTRO) }
+    var sawCapturing by remember { mutableStateOf(false) }
+    val avail = vm.sensorAvailability
+    val sessionActive = vm.game.state.collectAsStateWithLifecycle().value.running
+
+    LaunchedEffect(cal, step) {
+        if (step == CalStep.CAPTURE) {
+            if (cal.capturing) sawCapturing = true
+            if (sawCapturing && !cal.capturing && cal.result != null) step = CalStep.RESULT
+        }
+    }
+
+    fun start() {
+        sawCapturing = false
+        step = CalStep.CAPTURE
+        vm.game.startCalibration { r -> vm.onCalibrated(r) }
+    }
+
+    ScreenScaffold("Calibración", onBack) {
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                when (step) {
+                    CalStep.INTRO -> {
+                        Text("1 · POSTURA CÓMODA", style = MaterialTheme.typography.labelMedium, color = c.accent)
+                        Text(
+                            "Siéntate o ponte de pie, sujeta el móvil con las dos manos en horizontal, en plano y con la pantalla hacia arriba, " +
+                                "a la altura del pecho. Esa será tu posición de referencia: los trucos se miden respecto a ella.",
+                            style = MaterialTheme.typography.bodyLarge, color = c.text,
+                        )
+                        SectionTitle("2 · Comprobación de sensores")
+                        SensorCheck("Giroscopio", avail.gyroscope, avail.gyroName ?: "no disponible")
+                        SensorCheck("Acelerómetro", avail.accelerometer, if (avail.accelerometer) "disponible" else "no disponible")
+                        SensorCheck("Vector de rotación (fusión)", avail.gameRotationVector, if (avail.gameRotationVector) "se usará para la orientación" else "se usará el filtro propio")
+                        if (avail.gyroMaxRateHz > 0) InfoRow("Frecuencia máxima del giroscopio", "${avail.gyroMaxRateHz.toInt()} Hz")
+                        InfoRow("Postura", settings.stance.labelEs)
+                        Spacer(Modifier.height(12.dp))
+                        if (!avail.canPlayWithSensors) {
+                            Text(
+                                "Este dispositivo no tiene los sensores necesarios. Puedes jugar en modo simulación (los trucos se generan con botones y se marcan como SIMULADO).",
+                                style = MaterialTheme.typography.bodyMedium, color = c.warn,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            SkateButton("Usar modo simulación", {
+                                vm.updateSettings { it.copy(simulation = true) }
+                                vm.game.useNeutralCalibration()
+                                onContinue()
+                            })
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SkateButton("Capturar referencia", { start() })
+                                SkateButton("Omitir", { vm.game.useNeutralCalibration(); onContinue() }, primary = false)
+                            }
+                            Text(
+                                "Omitir usa valores por defecto (sin corrección de deriva): el reconocimiento será menos preciso.",
+                                style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    }
+                    CalStep.CAPTURE -> {
+                        Text("MANTÉN EL MÓVIL QUIETO", style = MaterialTheme.typography.displaySmall, color = c.text)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Capturando referencia, deriva del giroscopio y ruido de los sensores…", style = MaterialTheme.typography.bodyLarge, color = c.muted)
+                        Spacer(Modifier.height(16.dp))
+                        Text("ESTABILIDAD", style = MaterialTheme.typography.labelMedium, color = c.muted)
+                        ProgressBar(cal.stillness, color = if (cal.stillness > 0.6f) c.good else c.warn, height = 12.dp)
+                    }
+                    CalStep.RESULT -> {
+                        val r = cal.result ?: CalibrationResult.NEUTRAL
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (r.ok) Icons.Filled.CheckCircle else Icons.Filled.Close, null, tint = if (r.ok) c.good else c.bad, modifier = Modifier.size(32.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (r.ok) "CALIBRADO" else "NO SE PUDO CALIBRAR", style = MaterialTheme.typography.displaySmall, color = c.text)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        r.issues.forEach { issue ->
+                            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Warning, null, tint = if (issue.blocking) c.bad else c.warn, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(issue.messageEs, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                            }
+                        }
+                        SectionTitle("Medidas")
+                        InfoRow("Frecuencia real", "${r.sampleRateHz.toInt()} Hz")
+                        InfoRow("Muestras", "${r.sampleCount}")
+                        InfoRow("Ruido giroscopio", "%.3f rad/s".format(r.gyroNoise))
+                        InfoRow("Ruido acelerómetro", "%.2f m/s²".format(r.accelNoise))
+                        InfoRow("Deriva corregida", "%.3f rad/s".format(r.gyroBias.length()))
+                        InfoRow("Inclinación respecto a plano", "${abs(r.tiltFromFlatDeg).toInt()}°")
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SkateButton("Continuar", onContinue, enabled = r.ok)
+                            SkateButton("Repetir", { start() }, primary = false)
+                            if (!sessionActive && r.ok) SkateButton("Probar sensores", onTest, primary = false)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(24.dp))
+            Box(Modifier.weight(0.8f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                CaptureRing(progress = if (step == CalStep.CAPTURE) cal.progress else if (step == CalStep.RESULT) 1f else 0f, ok = step != CalStep.RESULT || cal.result?.ok == true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SensorCheck(name: String, ok: Boolean, detail: String) {
+    val c = Skate.colors
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (ok) Icons.Filled.CheckCircle else Icons.Filled.Close, null, tint = if (ok) c.good else c.bad, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(name, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = c.muted)
+    }
+}
+
+@Composable
+private fun CaptureRing(progress: Float, ok: Boolean) {
+    val c = Skate.colors
+    Box(contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(220.dp)) {
+            val stroke = 18f
+            drawArc(c.surface2, 0f, 360f, false, Offset(stroke, stroke), Size(size.width - 2 * stroke, size.height - 2 * stroke), style = Stroke(stroke))
+            drawArc(if (ok) c.accent else c.bad, -90f, 360f * progress, false, Offset(stroke, stroke), Size(size.width - 2 * stroke, size.height - 2 * stroke), style = Stroke(stroke, cap = StrokeCap.Round))
+            // Phone silhouette (flat, landscape) in the middle.
+            val w = size.width * 0.46f; val h = w * 0.5f
+            drawRoundRect(c.text, Offset((size.width - w) / 2, (size.height - h) / 2), Size(w, h), androidx.compose.ui.geometry.CornerRadius(14f, 14f), style = Stroke(5f))
+        }
+        Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.padding(top = 110.dp))
+    }
+}
+
+/** Live sensor/detector visualisation: verifies calibration and the recognition pipeline without scoring. */
+@Composable
+fun SensorTestScreen(vm: AppViewModel, onBack: () -> Unit, onRecalibrate: () -> Unit) {
+    val c = Skate.colors
+    val st by vm.game.state.collectAsStateWithLifecycle()
+    val loadout by vm.loadout.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) {
+        vm.game.startMonitor()
+        onDispose { vm.game.stopMonitor() }
+    }
+    var log by remember { mutableStateOf(listOf<HudMessage>()) }
+    LaunchedEffect(st.message?.id) { st.message?.let { m -> log = (listOf(m) + log).take(6) } }
+
+    ScreenScaffold("Prueba de sensores", onBack, actions = {
+        SkateButton("Recalibrar", onRecalibrate, primary = false, compact = true)
+    }) {
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1.1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))) {
+                BoardView(vm.game::pose, loadout, settings.stance, Modifier.fillMaxSize(), CameraMode.GAME)
+                Column(Modifier.align(Alignment.TopStart).padding(10.dp)) {
+                    TagChip(detectorLabel(st.detectorState), detectorColor(st.detectorState))
+                    if (st.simulation) { Spacer(Modifier.height(4.dp)); TagChip("SIMULACIÓN", c.warn) }
+                }
+                if (st.simulation && st.mode == GameMode.MONITOR) {
+                    LazyRow(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(TrickId.entries) { t -> SkateButton(t.displayName, { vm.game.simulateTrick(t) }, compact = true, primary = false, enabled = !st.simulating) }
+                    }
+                }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                SectionTitle("Ventana del detector (°)")
+                AxisBar("Flip (eje largo)", st.liveAnglesDeg.getOrElse(0) { 0f }, 180f)
+                AxisBar("Shove (giro en plano)", st.liveAnglesDeg.getOrElse(1) { 0f }, 180f)
+                AxisBar("Pitch (punta/cola)", st.liveAnglesDeg.getOrElse(2) { 0f }, 90f)
+                SectionTitle("Orientación relativa a la calibración")
+                InfoRow("Inclinación derecha", "%.0f°".format(st.snapshot.tiltRightDeg))
+                InfoRow("Inclinación adelante", "%.0f°".format(st.snapshot.tiltForwardDeg))
+                InfoRow("Giro (yaw)", "%.0f°".format(st.snapshot.yawDeg))
+                InfoRow("Velocidad angular", "%.1f rad/s".format(st.snapshot.angularSpeed))
+                InfoRow("Ruido / temblor", "%.3f rad/s".format(st.snapshot.noiseLevel))
+                InfoRow("Frecuencia", if (st.sampleRateHz > 0) "${st.sampleRateHz.toInt()} Hz" else "—")
+                Text(
+                    st.snapshot.primitives.joinToString(" · ") { it.labelEs }.ifEmpty { "—" },
+                    style = MaterialTheme.typography.bodySmall, color = c.accent, modifier = Modifier.padding(vertical = 4.dp),
+                )
+                SectionTitle("Último reconocimiento")
+                val f = st.lastFeatures
+                InfoRow("Truco", st.lastRecognized ?: "—")
+                if (f != null) {
+                    InfoRow("Excursión flip / shove / pitch", "%.0f° / %.0f° / %.0f°".format(f.flip.excursionDeg, f.shove.excursionDeg, f.pitch.excursionDeg))
+                    InfoRow("Duración", "${f.durationMs} ms")
+                }
+                SectionTitle("Eventos")
+                log.forEach { m -> Text("• ${m.text}", style = MaterialTheme.typography.bodySmall, color = c.text) }
+                if (log.isEmpty()) Text("Haz un truco con giros cortos de muñeca y vuelve a plano.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AxisBar(label: String, valueDeg: Float, maxDeg: Float) {
+    val c = Skate.colors
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Row {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f))
+            Text("%.0f°".format(valueDeg), style = MaterialTheme.typography.labelLarge, color = c.text)
+        }
+        Canvas(Modifier.fillMaxWidth().height(10.dp)) {
+            drawRect(c.surface2)
+            val mid = size.width / 2
+            val w = (valueDeg / maxDeg).coerceIn(-1f, 1f) * mid
+            drawRect(if (w >= 0) c.accent else c.accent2, topLeft = Offset(if (w >= 0) mid else mid + w, 0f), size = Size(abs(w), size.height))
+            drawRect(Color.White.copy(alpha = 0.5f), topLeft = Offset(mid - 1f, 0f), size = Size(2f, size.height))
+        }
+    }
+}
+
+fun detectorLabel(s: DetectorState) = when (s) {
+    DetectorState.ARMED -> "Listo"
+    DetectorState.ACTIVE -> "Movimiento"
+    DetectorState.LANDING -> "Aterrizaje"
+    DetectorState.COOLDOWN -> "Recuperando"
+}
+
+@Composable
+fun detectorColor(s: DetectorState): Color {
+    val c = Skate.colors
+    return when (s) {
+        DetectorState.ARMED -> c.good
+        DetectorState.ACTIVE -> c.accent
+        DetectorState.LANDING -> c.accent2
+        DetectorState.COOLDOWN -> c.muted
+    }
+}
