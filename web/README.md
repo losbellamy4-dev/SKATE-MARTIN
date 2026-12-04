@@ -63,7 +63,7 @@ En Ajustes se puede **forzar** la simulación aunque haya sensores.
 ## Tests
 
 ```bash
-node --test web/tests/          # Node 18+ (59 tests del motor, puntuación, reglas y persistencia)
+node --test web/tests/          # Node 18+ (62 tests del motor, puntuación, reglas, persistencia y simulador)
 ```
 
 `web/tests/package.json` apunta a `all.mjs`, que importa todos los `*.test.mjs`
@@ -73,7 +73,7 @@ Prueba de extremo a extremo en un navegador (necesita Playwright y Chromium inst
 servidor estático en 127.0.0.1 y juega en modo SIMULACIÓN):
 
 ```bash
-node web/tests/e2e/smoke.mjs                  # 33 comprobaciones; falla si hay errores de consola
+node web/tests/e2e/smoke.mjs                  # 34 comprobaciones; falla si hay errores de consola
 node web/tests/e2e/smoke.mjs --shots capturas # además guarda capturas de cada pantalla
 ```
 

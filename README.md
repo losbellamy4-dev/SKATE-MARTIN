@@ -25,7 +25,7 @@ genera por código y es original. No tiene relación con *Skate It* de EA.
 | Reconocimiento con sensores **reales** | ⚠️ **No probado aún en un teléfono físico** (no había dispositivo ni emulador con KVM en el entorno de desarrollo). Los umbrales pueden necesitar ajuste |
 | Render 3D Android (OpenGL ES 2.0) | ⚠️ Compila y su geometría tiene tests, pero **no se ha visto en pantalla** (sin emulador/GPU en el entorno). Si GL falla en un dispositivo, la app cambia sola a una vista 2D de respaldo |
 | UI Android | ✅ Renderizada en la JVM (Robolectric) y revisada con capturas (`docs/screenshots/android/`); ⚠️ no ejecutada en un dispositivo/emulador real |
-| Versión web | ✅ 59 tests del motor JS (Node) y 33 comprobaciones de extremo a extremo en Chromium (modo simulación, sin errores de consola); ⚠️ sensores reales del navegador no probados en un móvil. Ver «Versión web» |
+| Versión web | ✅ 62 tests del motor JS (Node) y 34 comprobaciones de extremo a extremo en Chromium (modo simulación, sin errores de consola); ⚠️ sensores reales del navegador no probados en un móvil. Ver «Versión web» |
 
 ## Cómo se juega
 
@@ -196,20 +196,24 @@ horizontal, pantalla arriba, y haz giros cortos de muñeca; nunca lo sueltes.
 node --test web/tests/
 ```
 
-59/59 pasan (Node 22): ejes y rotaciones de pantalla, calibración, clasificador, los 17 trucos × 2 posturas ×
+62/62 pasan (Node 22): ejes y rotaciones de pantalla, calibración, clasificador, los 17 trucos × 2 posturas ×
 2 rotaciones por el pipeline completo, reposo, temblor, sacudidas, trazo de vuelta, caída libre, puntuación,
-combos, S.K.A.T.E., progresión, desafíos, logros, personalización y persistencia.
+combos, S.K.A.T.E., progresión, desafíos, logros, personalización, persistencia y el simulador de los botones.
 
 ```bash
 node web/tests/e2e/smoke.mjs
 ```
 
 Prueba de extremo a extremo en Chromium sin interfaz (necesita Playwright y Chromium), con un servidor local en
-127.0.0.1: 33/33 comprobaciones. Recorre todas las pantallas desde Inicio y desde «Elige modo», juega trucos
+127.0.0.1: 34/34 comprobaciones (12 ejecuciones seguidas sin fallos). Recorre todas las pantallas desde Inicio y desde «Elige modo», juega trucos
 simulados (botón y teclado), comprueba que una sacudida no puntúa, que la prueba anti-caída anula el truco con
 el aviso de seguridad, pausa, resultados, «Otra vez», «Salir sin guardar», S.K.A.T.E., persistencia de ajustes,
-el aviso de girar el móvil en vertical, y que no hay errores de consola. Esta prueba encontró un fallo real,
-ya corregido: «Volver» en S.K.A.T.E. abierto desde Inicio llevaba a «Elige modo».
+el aviso de girar el móvil en vertical, el mensaje correcto cuando la web va dentro de un iframe, y que no hay
+errores de consola. Fallos reales que encontró, ya corregidos: «Volver» en S.K.A.T.E. abierto desde Inicio
+llevaba a «Elige modo»; dos toques rápidos en los botones de simulación encolaban el segundo gesto a 140 ms del
+primero y el detector lo descartaba en silencio (ahora hay 350 ms de reposo entre gestos simulados); un bloqueo
+largo del hilo principal podía partir un gesto simulado; y dentro de un iframe el motivo del modo simulación
+era engañoso.
 
 Capturas (Chromium, modo simulación): `web/screenshots/01-inicio.png`, `02-partida.png`,
 `03-aviso-seguridad.png`, `04-calibracion.png`, `05-personalizar.png`, `06-movil-vertical.png`.

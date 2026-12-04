@@ -126,8 +126,25 @@ async function main() {
     const score = async () => Number((await page.getByTestId('score').innerText()).replace(/\D/g, '')) || 0;
     check('free session starts with score 0', (await score()) === 0);
 
+    // Log every text shown by the "last trick" line: a message can be replaced before a poll sees it.
+    await page.evaluate(() => {
+      window.__trickLog = [];
+      const el = document.querySelector('[data-testid="last-trick"]');
+      new MutationObserver(() => window.__trickLog.push(`${Math.round(performance.now())} ${el.textContent}`))
+        .observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    const waitTrick = async (name) => {
+      try {
+        await page.waitForFunction((n) => window.__trickLog.some((t) => t.includes(n)), name, { timeout: 8000 });
+      } catch (e) {
+        const dbg = await page.evaluate(() => ({ log: window.__trickLog.slice(-8), queue: window.__skate.input.sim.queue.length, lag: Math.round(performance.now() - window.__skate.input.sim.simT) }));
+        throw new Error(`${name} not shown: ${JSON.stringify(dbg)}`);
+      }
+    };
+
     await page.locator('[data-sim="KICKFLIP"]').click();
-    await page.waitForFunction(() => /Kickflip/.test(document.querySelector('[data-testid="last-trick"]').textContent), null, { timeout: 8000 });
+    await waitTrick('Kickflip');
+    await page.waitForFunction(() => /Kickflip ·/.test(document.querySelector('[data-testid="last-trick"]').textContent), null, { timeout: 8000 }); // landed
     const afterKickflip = await score();
     const lastTxt = await page.getByTestId('last-trick').innerText();
     check('simulated Kickflip is recognized by the engine and scored', afterKickflip > 0, `score ${afterKickflip}, "${lastTxt}"`);
@@ -135,7 +152,7 @@ async function main() {
     await shot('04-partida-kickflip');
 
     await page.keyboard.press('h'); // keyboard shortcut for Heelflip
-    await page.waitForFunction(() => /Heelflip/.test(document.querySelector('[data-testid="last-trick"]').textContent), null, { timeout: 8000 });
+    await waitTrick('Heelflip');
     check('keyboard shortcut (H) triggers a simulated Heelflip', true);
 
     const beforeShake = await score();
@@ -205,6 +222,17 @@ async function main() {
     check('phone portrait: the game asks to rotate the phone', await pp.locator('#rotate-hint').isVisible());
     if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, '08-movil-vertical.png') });
     await phone.close();
+    // ---------- Embedded in an iframe (motion is blocked by the frame) ----------
+    const emb = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const ep = await emb.newPage();
+    ep.on('pageerror', (e) => errors.push(`pageerror(iframe): ${e.message}`));
+    await ep.setContent(`<iframe src="${base}" style="width:1200px;height:680px;border:0"></iframe>`);
+    await ep.frameLocator('iframe').getByTestId('start').click();
+    const frame = ep.frames().find((f) => f.url().startsWith(base));
+    await frame.waitForFunction(() => window.__skate && window.__skate.started, null, { timeout: 8000 });
+    const reason = await frame.evaluate(() => window.__skate.input.reason);
+    check('inside an iframe the SIMULATION reason says the embedded view blocks the sensors', /vista integrada/.test(reason), reason);
+    await emb.close();
   } finally {
     await browser.close();
     server.close();

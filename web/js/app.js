@@ -12,6 +12,12 @@ import { sessionXp, withSession, levelForXp } from './engine/progression.js';
 import { newlyUnlocked, achievementById } from './engine/achievements.js';
 import { h } from './ui/dom.js';
 
+/** Inside an iframe (e.g. an embedded preview) the browser only delivers motion events if the parent allows it. */
+function isEmbedded() {
+  try { return window.self !== window.top; } catch (_) { return true; }
+}
+const EMBEDDED_REASON = 'Esta vista integrada no deja leer los sensores de movimiento. Abre la web directamente en el navegador del móvil (con HTTPS) para jugar con el móvil.';
+
 export class InputManager {
   constructor(app) {
     this.app = app;
@@ -31,12 +37,12 @@ export class InputManager {
   async detect(fromGesture = false) {
     const s = this.sensors;
     if (this.app.settings.forceSimulation) return this._setSim('Simulación activada en Ajustes.');
-    if (!s.supported) return this._setSim('Este navegador no ofrece sensores de movimiento.');
+    if (!s.supported) return this._setSim(isEmbedded() ? EMBEDDED_REASON : 'Este navegador no ofrece sensores de movimiento.');
     if (!s.secure) return this._setSim('Los sensores del móvil solo funcionan con HTTPS (o localhost). Abre la app con https:// para jugar con el móvil.');
     if (s.needsPermission) {
       if (!fromGesture) { this.mode = 'needs-permission'; this.reason = 'Toca para permitir el acceso al movimiento.'; return this.mode; }
       const ok = await s.requestPermission();
-      if (!ok) return this._setSim(isTouchDevice() ? 'Permiso de movimiento denegado. Actívalo en los ajustes del navegador para usar el móvil.' : 'No se detectan sensores de movimiento (¿estás en un ordenador?).');
+      if (!ok) return this._setSim(isEmbedded() ? EMBEDDED_REASON : (isTouchDevice() ? 'Permiso de movimiento denegado. Actívalo en los ajustes del navegador para usar el móvil.' : 'No se detectan sensores de movimiento (¿estás en un ordenador?).'));
     }
     const ok = await s.probe(1600);
     if (ok) {
@@ -45,7 +51,7 @@ export class InputManager {
       this.sim.stop();
     } else {
       s.stop();
-      this._setSim(isTouchDevice() ? 'No llegan datos del giroscopio de este dispositivo.' : 'No se detectan sensores de movimiento (¿estás en un ordenador?).');
+      this._setSim(isEmbedded() ? EMBEDDED_REASON : (isTouchDevice() ? 'No llegan datos del giroscopio de este dispositivo.' : 'No se detectan sensores de movimiento (¿estás en un ordenador?).'));
     }
     this._sync();
     return this.mode;

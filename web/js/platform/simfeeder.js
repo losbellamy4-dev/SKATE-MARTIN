@@ -7,6 +7,11 @@ import { createMapper } from '../engine/mapper.js';
 import { createRng } from '../engine/rng.js';
 import { G } from '../engine/config.js';
 
+// Idle time inserted between two simulated gestures. After a trick the detector ignores motion for
+// ≈330 ms (landing 100 ms quiet + 250 ms cooldown), so a gesture queued right behind another one
+// (two quick taps) would be dropped silently. With 350 ms + the gesture's own tail/lead-in it never is.
+export const SIM_GESTURE_GAP_MS = 350;
+
 export class SimFeeder {
   constructor() {
     this.listeners = new Set();
@@ -16,6 +21,7 @@ export class SimFeeder {
     this.queueStart = null;
     this.timer = null;
     this.simT = 0;
+    this.lastQueuedAt = null; // sim time of the last emitted gesture frame
     this.mapperOpts = { rotation: 90, stance: 'regular' };
     this.hz = 100;
   }
@@ -37,6 +43,7 @@ export class SimFeeder {
     this.timer = null;
     this.queue = [];
     this.queueStart = null;
+    this.lastQueuedAt = null;
   }
 
   /**
@@ -57,8 +64,11 @@ export class SimFeeder {
         freeFallAtMs: opts.freeFallAtMs ?? null,
       });
     }
-    // Appended after anything still queued (continuous timeline).
-    const t0 = this.queue.length ? this.queue[this.queue.length - 1].rel + 1000 / this.hz : 0;
+    // Appended after anything still queued (continuous timeline), always SIM_GESTURE_GAP_MS after the
+    // previous gesture's last frame, whether that gesture is still queued or has just been played.
+    let t0;
+    if (this.queue.length) t0 = this.queue[this.queue.length - 1].rel + 1000 / this.hz + SIM_GESTURE_GAP_MS;
+    else t0 = this.lastQueuedAt == null ? 0 : Math.max(0, SIM_GESTURE_GAP_MS - (performance.now() - this.lastQueuedAt));
     const base = frames[0].t;
     for (const f of frames) this.queue.push({ rel: t0 + (f.t - base), gyro: f.gyro, accel: f.accel });
     return true;
@@ -85,12 +95,15 @@ export class SimFeeder {
         const q = this.queue[0];
         if (this.simT - this.queueStart >= q.rel) {
           this.queue.shift();
+          this.lastQueuedAt = this.simT;
           frame = { t: this.simT, gyro: q.gyro, accel: q.accel };
           if (!this.queue.length) this.queueStart = null;
         } else frame = this._idleFrame(this.simT);
       } else frame = this._idleFrame(this.simT);
       for (const fn of this.listeners) fn(frame);
     }
-    if (guard >= 50) this.simT = now; // tab was throttled: skip ahead
+    // Tab throttled or main thread stalled: skip idle time, but never inside a queued gesture (a time
+    // jump in the middle would break it); a queued gesture catches up at 50 frames per pump instead.
+    if (guard >= 50 && !this.queue.length) this.simT = now;
   }
 }

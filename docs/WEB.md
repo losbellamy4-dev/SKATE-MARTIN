@@ -87,11 +87,11 @@ forzar simulación, nombre, tutorial visto. Exportar/importar JSON y restablecer
 
 **Verificado automáticamente**
 
-- `node --test web/tests/`: 59 tests (ejes y rotaciones de pantalla, calibración y filtro, clasificador,
+- `node --test web/tests/`: 62 tests (ejes y rotaciones de pantalla, calibración y filtro, clasificador,
   detector con los 17 trucos × 2 posturas × 2 rotaciones a través del pipeline completo, robustez a
   intensidad/semilla, reposo, temblor, sacudidas, trazo de vuelta, secuencias seguidas, `FREE_FALL`
   en vuelo y en aterrizaje, puntuación/combos/caídas, S.K.A.T.E., progresión, desafíos, logros,
-  personalización, animación y repositorio).
+  personalización, animación, repositorio y espaciado del simulador de los botones).
 - Playwright (Chromium headless, sin sensores → SIMULACIÓN): se recorren Splash, Tutorial, Inicio,
   Selección de modo, Partida libre (trucos simulados por botón y teclado, combo, sacudida ignorada,
   aviso «¡No sueltes el móvil! Truco anulado», pausa), Resultados, Contrarreloj (temporizador, salir
@@ -101,18 +101,30 @@ forzar simulación, nombre, tutorial visto. Exportar/importar JSON y restablecer
   hasta ganador) y vista móvil vertical; sin errores de consola ni de página. Capturas en
   `web/screenshots/`. (Recorrido manual del agente que escribió la versión web; no se guardó como script.)
 - `node web/tests/e2e/smoke.mjs` (Playwright + Chromium, servidor estático propio en 127.0.0.1): prueba
-  reproducible de extremo a extremo, 33/33 comprobaciones. Splash → Tutorial («Siguiente», «Saltar») →
+  reproducible de extremo a extremo, 34/34 comprobaciones (12 ejecuciones seguidas sin fallos). Splash → Tutorial («Siguiente», «Saltar») →
   Inicio; cada botón de Inicio (incluido el icono de Ajustes) abre su pantalla y «Volver» regresa a Inicio;
   desde «Elige modo», S.K.A.T.E., Entrenamiento y Desafíos vuelven a «Elige modo»; partida libre con
   Kickflip simulado (botón) y Heelflip (tecla H) reconocidos, puntuados y marcados SIMULADO; sacudida sin
   truco ni penalización; prueba anti-caída con el aviso «¡No sueltes el móvil! Truco anulado»; pausa →
   resultados SIMULADO con su aviso; la sesión simulada cuenta como sesión pero no como trucos ni récord;
   «Otra vez»; «Salir sin guardar» con confirmación; inicio de un duelo S.K.A.T.E.; ajustes persistidos en
-  `localStorage`; aviso «Gira el móvil» en vertical táctil; cero errores de consola o de página.
+  `localStorage`; aviso «Gira el móvil» en vertical táctil; motivo correcto del modo simulación dentro de
+  un iframe; cero errores de consola o de página.
   Con `--shots <carpeta>` guarda capturas de cada pantalla.
 - Fallo real encontrado por esa prueba y corregido: «Volver» tenía destinos fijos, de modo que
   S.K.A.T.E. abierto desde Inicio volvía a «Elige modo», y Entrenamiento o Desafíos abiertos desde
   «Elige modo» volvían a Inicio. Ahora vuelven a la pantalla de origen (`App.backTarget()`).
+- Otros fallos reales encontrados con esa prueba y corregidos:
+  - Dos toques rápidos en los botones (o teclas) de simulación encolaban el segundo gesto 140 ms después
+    del primero; como el detector ignora el movimiento ≈330 ms tras un truco (aterrizaje 100 ms +
+    enfriamiento 250 ms), el segundo truco se perdía en silencio. `SimFeeder` deja ahora
+    `SIM_GESTURE_GAP_MS` = 350 ms de reposo entre gestos (tests en `web/tests/simfeeder.test.mjs`, que
+    fallan si se quita el hueco). El motor nunca confundía el segundo gesto con otro truco: lo descartaba.
+    En Android no ocurre: la simulación ignora toques mientras dura un gesto y usa 200 ms + 500 ms de margen.
+  - Si el hilo principal se bloqueaba más de 500 ms, el simulador saltaba el tiempo aunque hubiera un
+    gesto en curso, partiéndolo. Ahora sólo salta tiempo en reposo.
+  - Dentro de un iframe (vista integrada) el navegador bloquea los sensores y la app decía «Permiso
+    denegado» o «Este navegador no ofrece sensores»; ahora explica que la vista integrada los bloquea.
 - Three.js vendorizado: `web/vendor/three/three.module.min.js` y su `LICENSE` son idénticos (SHA-256) a
   los del paquete oficial `three@0.170.0` de npm.
 
