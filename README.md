@@ -124,7 +124,8 @@ docs/
 
 ## Compilar
 
-Requisitos: JDK 17 y Android SDK con `platforms;android-35` y `build-tools;35.0.0`
+Requisitos: JDK 17 o superior (compilado aquí con JDK 21) y Android SDK con `platforms;android-35` y
+`build-tools;35.0.0`
 (`local.properties` con `sdk.dir=...` o variable `ANDROID_HOME`).
 
 ```bash
@@ -162,7 +163,11 @@ Los tests de UI usan Robolectric, que descarga una vez el framework Android (~15
 
 ## Resultados (entorno de desarrollo, 2026-12-04)
 
-* `./gradlew :app:assembleDebug` → **BUILD SUCCESSFUL**, `app-debug.apk` ≈ 10,8 MB.
+* `./gradlew :engine:test :app:testDebugUnitTest :app:assembleDebug --rerun-tasks` → **BUILD SUCCESSFUL**
+  (1 min 21 s), `app-debug.apk` ≈ 10,5 MB. Revisado con las herramientas del SDK: `aapt2 dump badging` →
+  `com.skatemartin.app` 0.1.0, minSdk 26, targetSdk 35, OpenGL ES 2.0, único permiso pedido `VIBRATE`
+  (más el interno de AndroidX), giroscopio y acelerómetro declarados como no obligatorios; `apksigner verify` →
+  firmado con la clave *debug* (esquema v2); `zipalign -c` → correcto.
 * `:engine:test` → `GameRulesTest` 11/11, `TrickRecognitionTest` 8/8 (612 casos de reconocimiento simulado),
   `RobustnessTest` 3/3 (17 trucos a 50/60/100/200/400 Hz; 9 trucos encadenados en ambas posturas; gestos muy
   seguidos: nunca se leen como otro truco y, con ≥ 400 ms de quietud entre ellos, cuentan los dos), `LatencyTest` 1/1.
@@ -219,8 +224,8 @@ node web/tests/e2e/smoke.mjs
 ```
 
 Prueba de extremo a extremo en Chromium sin interfaz (necesita Playwright y Chromium), con un servidor local en
-127.0.0.1: 34/34 comprobaciones (12 ejecuciones seguidas sin fallos). Recorre todas las pantallas desde Inicio y desde «Elige modo», juega trucos
-simulados (botón y teclado), comprueba que una sacudida no puntúa, que la prueba anti-caída anula el truco con
+127.0.0.1: 34/34 comprobaciones (12 ejecuciones seguidas sin fallos). Recorre todas las pantallas desde Inicio
+y desde «Elige modo», juega trucos simulados (botón y teclado), comprueba que una sacudida no puntúa, que la prueba anti-caída anula el truco con
 el aviso de seguridad, pausa, resultados, «Otra vez», «Salir sin guardar», S.K.A.T.E., persistencia de ajustes,
 el aviso de girar el móvil en vertical, el mensaje correcto cuando la web va dentro de un iframe, y que no hay
 errores de consola. Fallos reales que encontró, ya corregidos: «Volver» en S.K.A.T.E. abierto desde Inicio
