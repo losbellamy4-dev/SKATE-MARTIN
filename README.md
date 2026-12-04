@@ -74,8 +74,8 @@ como SIMULADO y nunca cuenta para récords, logros, desafíos ni estadísticas d
 ## Capturas (Android)
 
 Renderizadas por los tests de UI en la JVM (Robolectric, pantalla horizontal de 891×411 dp), **no capturadas en un
-teléfono**. En la JVM no hay OpenGL, así que la tabla aparece con la vista 2D de respaldo; en el teléfono se ve la
-escena 3D (OpenGL ES 2.0).
+teléfono**. En la JVM no hay OpenGL, así que la tabla aparece con la vista 2D de respaldo; en un teléfono la app usa
+la escena 3D (OpenGL ES 2.0), que todavía no se ha visto en un dispositivo real.
 
 | | |
 |---|---|
